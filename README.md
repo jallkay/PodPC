@@ -138,6 +138,11 @@ iPhone when the PC has been silent for a while (20 s after an automatic reconnec
 proxy they stay linked to both, and go to the iPhone as soon as it plays.
 It never takes them while your iPhone is on a call.
 
+### How do I connect AirPods to Windows 11, or fix the microphone?
+Step by step: [connecting AirPods to a Windows 11 laptop](https://jallkay.github.io/PodPC/connect-airpods-to-windows-11.html),
+[AirPods microphone not working](https://jallkay.github.io/PodPC/airpods-microphone-not-working-windows-11.html) and
+[AirPods sound bad on Windows](https://jallkay.github.io/PodPC/airpods-sound-bad-on-windows.html).
+
 ### How do I see AirPods battery on Windows 11?
 Install PodPC. The popup shows left, right and case battery whenever you open the case, take a bud
 out, or click the tray icon.

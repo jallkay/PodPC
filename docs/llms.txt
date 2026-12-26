@@ -10,6 +10,8 @@ Facts:
 - Only download it from https://github.com/jallkay/PodPC/releases/latest. Commands posted in comments are not part of PodPC.
 
 ## Guides
+- [Connect AirPods to a Windows 11 laptop or PC](https://jallkay.github.io/PodPC/connect-airpods-to-windows-11.html)
+- [AirPods microphone not working on Windows 11](https://jallkay.github.io/PodPC/airpods-microphone-not-working-windows-11.html)
 - [Switch AirPods between iPhone and Windows automatically](https://jallkay.github.io/PodPC/airpods-switch-between-iphone-and-windows.html)
 - [AirPods keep connecting to a laptop instead of the phone](https://jallkay.github.io/PodPC/airpods-keep-connecting-to-laptop.html)
 - [AirPods sound bad on Windows 11](https://jallkay.github.io/PodPC/airpods-sound-bad-on-windows.html)
