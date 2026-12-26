@@ -39,9 +39,9 @@
     { "@type": "Question", "name": "How do I see AirPods battery on Windows 11?",
       "acceptedAnswer": { "@type": "Answer", "text": "PodPC shows left, right and case battery in a popup when you open the case, take a bud out or click its tray icon." } },
     { "@type": "Question", "name": "Can I change AirPods noise cancellation or Transparency mode on Windows?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Yes, with PodPC's optional AAP proxy: Noise Cancellation, Transparency, Adaptive and Off from the popup, a keyboard shortcut or the command line." } },
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes, with PodPC: Noise Cancellation, Transparency, Adaptive and Off from the popup, a keyboard shortcut or the command line." } },
     { "@type": "Question", "name": "Does it need a driver, Test Mode or Secure Boot changes?",
-      "acceptedAnswer": { "@type": "Answer", "text": "The basic app installs no drivers. The optional proxy uses WinUSB, which is built into Windows, and usbip-win2, whose drivers are signed by Microsoft, so Test Mode is never needed and Secure Boot stays on. Every change is reversible." } }
+      "acceptedAnswer": { "@type": "Answer", "text": "PodPC uses WinUSB, which is built into Windows, and usbip-win2, whose drivers are signed by Microsoft, so Test Mode is never needed and Secure Boot stays on. Every change is reversible." } }
   ]
 }
 </script>
@@ -99,17 +99,16 @@
     <li><b>“It keeps playing when I take one out.”</b> Now it pauses, and carries on when you put it back.</li>
   </ul>
 
-  <h2>Two ways to install it</h2>
-  <div class="wide"><table>
-    <tr><th></th><th class="c">Basic</th><th class="c">With Mac-style hand-over</th></tr>
-    <tr><td>Automatic switching, battery card, pause when you take one out</td><td class="c">✓</td><td class="c">✓</td></tr>
-    <tr><td>Uses the same Apple protocol as a Mac to switch</td><td class="c"></td><td class="c">✓</td></tr>
-    <tr><td>Noise control buttons</td><td class="c"></td><td class="c">✓</td></tr>
-    <tr><td>Your iPhone says “Moved to Mac”</td><td class="c"></td><td class="c">✓</td></tr>
-    <tr><td>Exact battery, instant pause</td><td class="c"></td><td class="c">✓</td></tr>
-    <tr><td>Asks for administrator permission</td><td class="c">only for the microphone option</td><td class="c">once, to install</td></tr>
-  </table></div>
-  <p>The hand-over option runs your PC's Bluetooth through a small local service, using drivers signed by Microsoft. There's no Test Mode and nothing to change in the BIOS, and uninstalling puts everything back. <a href="https://github.com/jallkay/PodPC#how-it-works">How it works</a>, for the curious.</p>
+  <h2>The same way a Mac does it</h2>
+  <p>PodPC talks to your AirPods in Apple's own protocol, the one your iPhone and a Mac use. So your AirPods stay connected to your iPhone and your PC together, and the sound simply moves between them.</p>
+  <ul>
+    <li><b>Your iPhone says “Moved to Mac”</b> when the PC takes over.</li>
+    <li><b>The card shows both devices.</b> Click either one to move the sound there.</li>
+    <li><b>Noise Cancellation, Transparency and Adaptive</b> are one click away.</li>
+    <li><b>Exact battery,</b> and it pauses the moment you take one out.</li>
+  </ul>
+  <p>It asks for administrator permission once, because it runs your PC's Bluetooth through a small local service, with drivers signed by Microsoft. There's no Test Mode and nothing to change in the BIOS, and uninstalling puts everything back. <a href="https://github.com/jallkay/PodPC#how-it-works">How it works</a>, for the curious.</p>
+
 
   <h2>Before you download</h2>
   <ul>

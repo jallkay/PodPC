@@ -51,7 +51,7 @@
       <li>Your AirPods stay linked to <b>both</b> your iPhone and your PC, and the audio moves between them in a few seconds, the way Apple's own switching does.</li>
       <li>When the PC takes them, your iPhone shows Apple's own <b>“Moved to Mac”</b> banner.</li>
       <li>It's automatic: press play on the PC while you're wearing them and they come over. Go quiet and they go back. It never takes them during a call on your iPhone.</li>
-      <li>It needs no Test Mode and no BIOS or Secure Boot change (the optional proxy uses usbip-win2's Microsoft-signed drivers), and every step can be undone.</li>
+      <li>It needs no Test Mode and no BIOS or Secure Boot change (it uses usbip-win2's Microsoft-signed drivers), and every step can be undone.</li>
     </ul>
   </div>
 
@@ -98,7 +98,7 @@
   <p>Claude read the prior-art projects for protocol facts and kept to their licences. It wrote the app and the proxy, and added self-tests and replays of recorded AirPods broadcasts so nothing regressed. It diagnosed each problem from raw Bluetooth traces. The person in the loop did what only a person can: wore the AirPods, watched the iPhone, approved every admin prompt, and set firm rules. No BIOS changes, no Test Mode, nothing that can't be undone. Several of the problems above, like the buffer overfill and the pipe delay, only showed up in those real-world tests and were found from the logs.</p>
 
   <h2>Try it</h2>
-  <p>The basic app (switching, battery, ear pause) needs no admin rights. The optional proxy adds noise control, 1% battery, instant ear detection and “Moved to Mac”. It's tested with AirPods Pro 3 on Windows 11 with an Intel AX210 adapter. Reports from other setups are very welcome.</p>
+  <p>It asks for administrator permission once, to run the PC's Bluetooth through a small local service. It's tested with AirPods Pro 3 on Windows 11 with an Intel AX210 adapter. Reports from other setups are very welcome.</p>
   <div class="btns">
     <a class="btn" href="https://github.com/jallkay/PodPC/releases/latest">Download</a>
     <a class="btn alt" href="https://github.com/jallkay/PodPC">Source on GitHub</a>

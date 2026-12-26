@@ -38,22 +38,18 @@ PodPC fixes that.
 
 ## Features
 
-| | Basic (no admin) | With the AAP proxy |
-|---|:---:|:---:|
-| Automatic switching: the PC takes the AirPods when it starts playing and you're wearing them | ✓ | ✓ |
-| Gives them back to the iPhone, and backs off while the iPhone is on a call | ✓ (after silence) | ✓ (as soon as you play something on the iPhone) |
-| Battery for left, right and case, charging, lid open, in-ear: Apple-style "Liquid Glass" popup | ✓ (10% steps) | ✓ (1% steps) |
-| Popup when you open the case or take a bud out, like an iPhone | ✓ | ✓ |
-| "Use on this PC" button, **Ctrl+Alt+A**, tray menu, command line | ✓ | ✓ |
-| Sound output moves to the AirPods; nothing blasts out of the laptop speakers while they come or go | ✓ | ✓ |
-| Pause when you take an AirPod out, resume when you put it back | ✓ | ✓ (instant) |
-| AirPods mic switched on only for calls (Teams, Zoom, Meet, Discord...) | ✓ | ✓ |
-| Noise control on the card or with **Ctrl+Alt+N**: Noise Cancellation, Transparency, Adaptive, Off | | ✓ |
-| **Smart listening:** adapts to the noise around you, and turns the sound down while you talk | | ✓ |
-| Both devices on the card, with the one that has the sound in blue: click either to move the sound there | | ✓ |
-| Your iPhone shows **"Moved to Mac"** when the PC takes them | | ✓ |
-| Several pairs, each with its own name, battery and settings; PodPC follows the one you're using | ✓ | ✓ (recognises each pair by its own key) |
-| Take the AirPods within a few seconds, like between an iPhone and a Mac: it uses the same Apple protocol | | ✓ |
+- **Switches by itself.** Press play on the PC while you're wearing your AirPods and they come over within a few seconds, like
+  between an iPhone and a Mac. It uses the same Apple protocol, and your iPhone shows **"Moved to Mac"**.
+- **Gives them back.** Play something on the iPhone and they go back. It never takes them during a call on your iPhone.
+- **Shows both devices on the card,** with the one that has the sound in blue. Click either to move the sound there.
+- **Battery** for left, right and case in 1% steps, in an Apple-style "Liquid Glass" card when you open the case.
+- **Noise control** on the card or with **Ctrl+Alt+N**: Noise Cancellation, Transparency, Adaptive, Off.
+- **Smart listening** adapts to the noise around you, and turns the sound down while you talk.
+- **Pauses at once** when you take an AirPod out, and resumes when you put it back.
+- **Quiet switching.** Nothing blasts out of the laptop speakers while the AirPods come or go.
+- **Microphone only for calls** (Teams, Zoom, Meet, Discord...), so music keeps its full quality.
+- **Several pairs,** each with its own name, battery and settings. PodPC follows the one you're using.
+- **Shortcuts:** "Use on this PC" on the card, **Ctrl+Alt+A**, the tray menu and the command line.
 
 ## Install
 
