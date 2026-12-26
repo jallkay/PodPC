@@ -62,21 +62,24 @@ partial class App
             serviceUp = up;
             Log(up ? "PodPCProxy service connected" : "PodPCProxy service gone (BLE-only mode)");
             if (!up) { aap.OwnsConnection = -1; keysRequested = false; }
+            else if (mac != "") link.SendLine("target " + mac);
+            CheckBluetooth();
             RefreshTray(); if (popup.IsVisible) RenderPopup();
         }));
         link.Status += s => ui.BeginInvoke(new Action(() => OnLinkStatus()));
-        link.Frame += f => ui.BeginInvoke(new Action(() => { NoteAapFrame(f); try { aap.Parse(f); } catch (Exception ex) { Log("aap parse: " + ex.Message); } }));
+        link.Frame += f => { int g = pairGen; ui.BeginInvoke(new Action(() => { if (g != pairGen) return; NoteAapFrame(f); try { aap.Parse(f); } catch (Exception ex) { Log("aap parse: " + ex.Message); } })); };
         // The service sees every advert the radio receives (Windows' own scanner may not deliver them while the
         // radio is behind the proxy): use those, and skip the duplicates from Windows while they flow.
         link.Ble += (rssi, addr, d) =>
         {
-            var st = PodState.Parse(d, model, rssi, addr);
-            if (st == null) return;
+            if (!Interesting(d) && !MaybeNew(d, rssi)) return;
             pipeBleAt = DateTime.Now;
-            ui.BeginInvoke(new Action(() => OnAdvert(st)));
+            ui.BeginInvoke(new Action(() => OnRawAdvert(d, rssi, addr)));
         };
         link.IncomingAcl += () => ui.BeginInvoke(new Action(() => Log("AirPods are connecting (ACL request)")));
         aap.Changed += what => OnAap(what);
+        aap.Stem += (type, bud) => OnSqueeze(type);
+        link.SetWant(mac == "" ? null : mac);
         aap.RelayFromHost += (sender, giveUp) =>
         {
             Log("relay from " + HostName(sender) + ": " + (giveUp ? "wants the audio" : "show nearby UI"));
@@ -87,30 +90,105 @@ partial class App
         link.Start();
     }
 
+    // ---- is this PC's own Bluetooth working? Without it nothing about the AirPods means anything ("Not nearby").
+    internal enum Bt { Ok, Preparing, Off, Broken }
+    Bt bt = Bt.Ok;
+    DateTime radioGoneAt = DateTime.MinValue, btMovingAt = DateTime.MinValue;   // MinValue: it's there / not moving
+    volatile bool radioSwitchedOff;
+
+    // service: what the PodPC service says (null without it); gone: seconds without a radio, -1 when there is one;
+    // moving: seconds the service has been at it; off: Bluetooth is switched off in Windows
+    internal static Bt BluetoothState(string service, double gone, double moving, bool off)
+    {
+        if (service == "down") return Bt.Broken;
+        if (service == "moving") return moving < 180 ? Bt.Preparing : Bt.Broken;
+        if (gone < 4) return Bt.Ok;                                  // there, or gone for a blink
+        if (off) return Bt.Off;
+        return gone < (service != null ? 60 : 20) ? Bt.Preparing : Bt.Broken;
+    }
+
+    void CheckBluetooth()
+    {
+        var now = DateTime.Now;
+        string s = link != null && link.Up ? link.Bluetooth : null;
+        if (s != "moving") btMovingAt = DateTime.MinValue; else if (btMovingAt == DateTime.MinValue) btMovingAt = now;
+        var was = bt;
+        bt = BluetoothState(s, radioGoneAt == DateTime.MinValue ? -1 : (now - radioGoneAt).TotalSeconds,
+            btMovingAt == DateTime.MinValue ? 0 : (now - btMovingAt).TotalSeconds, radioSwitchedOff);
+        if (bt == was) return;
+        Log("this PC's Bluetooth: " + (bt == Bt.Ok ? "working" : bt == Bt.Preparing ? "getting ready" : bt == Bt.Off ? "switched off" : "NOT WORKING"));
+        RefreshTray(); if (popup != null && popup.IsVisible) RenderPopup();
+    }
+
+    // Runs on the sense thread, every few seconds.
+    void NoteRadio(bool there)
+    {
+        if (there) { radioGoneAt = DateTime.MinValue; radioSwitchedOff = false; }
+        else
+        {
+            if (radioGoneAt == DateTime.MinValue) radioGoneAt = DateTime.Now;
+            radioSwitchedOff = SwitchedOff();
+        }
+        ui.BeginInvoke(new Action(CheckBluetooth));
+    }
+
+    static bool SwitchedOff()
+    {
+        try
+        {
+            var op = global::Windows.Devices.Radios.Radio.GetRadiosAsync();
+            for (int i = 0; i < 40 && op.Status == global::Windows.Foundation.AsyncStatus.Started; i++) System.Threading.Thread.Sleep(50);
+            if (op.Status != global::Windows.Foundation.AsyncStatus.Completed) return false;
+            foreach (var r in op.GetResults())
+                if (r.Kind == global::Windows.Devices.Radios.RadioKind.Bluetooth) return r.State == global::Windows.Devices.Radios.RadioState.Off;
+        }
+        catch { }
+        return false;
+    }
+
+    void TurnOnBluetooth()
+    {
+        Log("turning Bluetooth on (you asked)");
+        Task.Run(() =>
+        {
+            string how = "no Bluetooth radio found";
+            try
+            {
+                if (Finish(global::Windows.Devices.Radios.Radio.RequestAccessAsync(), 10) != global::Windows.Devices.Radios.RadioAccessStatus.Allowed) how = "Windows doesn't allow it";
+                else foreach (var r in Finish(global::Windows.Devices.Radios.Radio.GetRadiosAsync(), 10))
+                    if (r.Kind == global::Windows.Devices.Radios.RadioKind.Bluetooth) how = Finish(r.SetStateAsync(global::Windows.Devices.Radios.RadioState.On), 15).ToString();
+            }
+            catch (Exception ex) { how = ex.Message; }
+            Log("Bluetooth on: " + how);
+            // Flight mode, or a policy: Windows' own page says why.
+            if (how != "Allowed") try { System.Diagnostics.Process.Start("ms-settings:bluetooth"); } catch { }
+        });
+    }
+
     bool lastAapOpen;
     void OnLinkStatus()
     {
+        CheckBluetooth();
+        FollowService();
         if (link.AapOpen == lastAapOpen) return;
         lastAapOpen = link.AapOpen;
         Log("AAP channel " + (link.AapOpen ? "open" : "closed"));
-        if (!link.AapOpen) { aap.OwnsConnection = -1; aap.ListeningMode = -1; aap.Settings.Clear(); greetedHosts.Clear(); }   // they report afresh next time
+        if (!link.AapOpen) { StopSqueeze("the AirPods left"); aap.OwnsConnection = -1; aap.ListeningMode = -1; aap.Settings.Clear(); greetedHosts.Clear(); }   // they report afresh next time
         else
         {
             link.Send(AapPackets.RequestConnectedDevices());
             if (!keysRequested)
             {
-                keysRequested = true;
+                keysRequested = true; keysTries = 0; keysAskedAt = DateTime.Now;
                 link.Send(AapPackets.RequestProximityKeys());       // every start: they change if the AirPods are reset
             }
-            if (TakePending) { var w = pendingTakeWhy; System.Threading.Tasks.Task.Run(() => SendTakeSignals(w)); }
+            // A take that had to connect first: the iPhone must know this PC before the sound is taken, or it never asks for
+            // the AirPods back (seen on 26 December: 9 of 11 times it did when both were linked already, 2 of 30 when not).
+            // So: wait for the list of devices, say hello, and take a moment later. No other device: take at once.
+            helloDone = false;
+            if (TakePending) TakeSoon(1800, "no other device answered");
         }
         RefreshTray(); if (popup.IsVisible) RenderPopup();
-    }
-
-    string HostName(string m)
-    {
-        string k; if (m != null && aap.HostKind.TryGetValue(m, out k)) return "your " + k;
-        return "your iPhone";
     }
 
     // The other host to talk to: whoever is playing, else the first other connected device.
@@ -133,7 +211,14 @@ partial class App
                 if (aap.OwnsConnection == 1) OnRouteToPc();
                 else OnRouteAway();
                 break;
+            case "relay":
+                NoteHosts(); if (popup.IsVisible) ShowLinks();
+                break;
+            case "source":
+                if (popup.IsVisible) ShowLinks();
+                break;
             case "devices":
+                NoteHosts();
                 foreach (var h in aap.Connected)
                 {
                     if (h == selfMac || selfMac == null || greetedHosts.Contains(h)) continue;
@@ -144,7 +229,8 @@ partial class App
                     Log("greeted another host connected to the AirPods");
                 }
                 Log("hosts on the AirPods: " + aap.Connected.Count + (OtherHost() != null ? " (" + HostName(OtherHost()) + " too)" : ""));
-                if (TakePending || (DateTime.Now - takeSentAt).TotalSeconds < 30) SendTakeRelay();
+                if (TakePending) { if (OtherHost() != null && !helloDone) { helloDone = true; TakeSoon(700, "introduced first"); } }
+                else if ((DateTime.Now - takeSentAt).TotalSeconds < 30) SendTakeRelay();
                 break;
             case "ear":
                 OnAapEar(now);
@@ -170,6 +256,16 @@ partial class App
         }
     }
 
+    // Asked the moment the channel opens, some AirPods (Max 2) don't answer: ask a pair whose key we don't have again.
+    int keysTries; DateTime keysAskedAt = DateTime.MinValue;
+    void KeysTick(DateTime now)
+    {
+        if (!AapFresh || fpIrk != null || !keysRequested || keysTries >= 8 || (now - keysAskedAt).TotalSeconds < 4) return;
+        keysTries++; keysAskedAt = now;
+        link.Send(AapPackets.RequestProximityKeys());
+        if (keysTries == 8) Log("these AirPods haven't given their identity key; telling them apart by battery and distance");
+    }
+
     // ---- ear detection from AAP (<50 ms, instead of the ~1 s BLE adverts)
     int aapEarPrev = -1;
     void OnAapEar(DateTime now)
@@ -187,7 +283,8 @@ partial class App
         if (aapEarPrev >= 0 && count != aapEarPrev)
         {
             EarPause(aapEarPrev, count, now);
-            eventMsg = count > aapEarPrev ? (count == 2 ? "Both in ear" : "AirPod in ear") : (count == 0 ? "Both out of ear" : "AirPod out of ear");
+            eventMsg = OverEar ? (count == 0 ? "Off your head" : count == 2 ? "On your head" : count < aapEarPrev ? "Ear cup lifted" : "On your head")
+                : count > aapEarPrev ? (count == 2 ? "Both in ear" : "AirPod in ear") : (count == 0 ? "Both out of ear" : "AirPod out of ear");
             eventUntil = now.AddSeconds(4.5);
             Log("event (AAP): " + eventMsg);
             RenderPopup(); popup.ShowNear(false, 4.5);
@@ -204,6 +301,64 @@ partial class App
     DateTime pendingTakeAt = DateTime.MinValue; string pendingTakeWhy; string relayedTo; DateTime relayedAt = DateTime.MinValue;
     bool TakePending { get { return (DateTime.Now - pendingTakeAt).TotalSeconds < 30; } }
     void EndTake() { pendingTakeAt = DateTime.MinValue; takeSentAt = DateTime.MinValue; }
+
+    bool helloDone; int takeRun;
+    void TakeSoon(int ms, string how)
+    {
+        int run = ++takeRun; string why = pendingTakeWhy;
+        Action go = () => { if (run != takeRun || !TakePending) return; Log("take: " + how); takeSentAt = DateTime.Now; pendingTakeAt = DateTime.MinValue; SendTakeSignals(why); };
+        if (testing) { testTake = go; return; }
+        System.Threading.Tasks.Task.Run(() => { System.Threading.Thread.Sleep(ms); ui.BeginInvoke(go); });
+    }
+    Action testTake;
+
+    // This PC has gone quiet but still has the sound. A Mac tells the other devices so; without it the iPhone may take
+    // this PC to be in use, and play through its own speaker instead of asking for the AirPods.
+    // Seen on 26 December: for as long as this PC holds the sound, an app that's already open on the iPhone (TikTok) plays
+    // through the iPhone's speaker and never asks for the AirPods. So once the player here is really paused, let go at once;
+    // both stay linked, and pressing play here takes the sound again.
+    bool toldQuiet; DateTime routeSince = DateTime.MinValue, quietGaveAt = DateTime.MinValue;
+    volatile int players = -1; volatile bool askingPlayers;
+    internal static double LetGoAfter(int players, double releaseAfter, bool pausedByEar)
+    {
+        if (releaseAfter <= 0) return double.MaxValue;
+        if (pausedByEar || players == 0) return releaseAfter;          // a quiet scene, or a bud that's coming back
+        return Math.Min(releaseAfter, players == 1 ? 2.5 : 15);
+    }
+    // Has it been playing for long enough, and is it still? A ping is over by then, and mustn't pull the AirPods off the iPhone.
+    internal static bool StillPlaying(double since, double heardAgo, double delay) { return since >= delay && heardAgo < 0.8; }
+    // Straight after letting go, with nothing playing on the iPhone, there's nobody to disturb: no need to wait and see.
+    double TakeDelay(DateTime now)
+    {
+        bool phonePlaying = aap.AudioSourceType > 0 && aap.AudioSourceMac != selfMac;
+        return (now - quietGaveAt).TotalSeconds < 120 && !phonePlaying ? Math.Min(takeAfter, 0.5) : takeAfter;
+    }
+    void QuietTick(DateTime now, bool here, bool playing, bool busy)
+    {
+        if (!TwoHost || !here) { toldQuiet = false; routeSince = DateTime.MinValue; return; }
+        if (routeSince == DateTime.MinValue) routeSince = now;
+        if (playing || micCallApp != null || (now - lastMicCall).TotalSeconds < 30) { toldQuiet = false; players = -1; return; }
+        double quiet = (now - (lastSound > routeSince ? lastSound : routeSince)).TotalSeconds;
+        string other = OtherHost();
+        if (quiet >= 1.5 && !askingPlayers && !testing)
+        {
+            askingPlayers = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(_ => { try { players = MediaCtl.Players(); } catch { players = -1; } finally { askingPlayers = false; } });
+        }
+        if (!toldQuiet && quiet >= 2 && other != null && selfMac != null)
+        {
+            toldQuiet = true;
+            link.Send(AapPackets.MediaInformationNewDevice(other, selfMac, handoffName));
+            Log("told " + HostName(other) + " this PC has gone quiet");
+        }
+        bool keep = pinned && lastSound <= routeSince;                  // you pressed Connect and haven't played anything yet
+        if (auto && !keep && !busy && resumeOnConnect == null && other != null && (now - releaseSentAt).TotalSeconds > 5
+            && quiet >= LetGoAfter(players, releaseAfter, earPaused != null))
+        {
+            Log("PC quiet for " + (int)quiet + " s: giving the sound back, staying linked");
+            quietGaveAt = now; HandoffRelease(players == 0);
+        }
+    }
 
     void SendTakeSignals(string why)
     {
@@ -236,6 +391,7 @@ partial class App
         string target = OtherHost();
         takeSentAt = DateTime.Now;
         relayedTo = null;          // every press tells the other host again
+        AdoptHush();
         Log("taking the audio route (" + why + ")" + (target == null ? "" : " from " + HostName(target)));
         // The Apple messages go out first, on a thread of their own: nothing (media controls, the thread pool)
         // may hold them up. If the AirPods haven't moved the route a moment later, they are sent again.
@@ -279,14 +435,14 @@ partial class App
         return true;
     }
 
-    bool HandoffRelease()
+    bool HandoffRelease(bool pause = true)
     {
         if (!TwoHost) return false;
         Log("giving the audio route back");
         releaseSentAt = DateTime.Now;
         Task.Run(() =>
         {
-            Away("handing the AirPods back");
+            if (pause) Away("handing the AirPods back");
             MoveOutputOffAirPods();
             link.Send(AapPackets.OwnsConnection(false));
         });
@@ -302,6 +458,7 @@ partial class App
             {
                 string cur = AudioRouting.DefaultRender();
                 if (cur != ep) { if (cur != null) prevDefault = cur; Log("sound output -> AirPods" + (AudioRouting.SetDefault(ep) ? "" : " FAILED")); }
+                if (connectMuted != null) System.Threading.Thread.Sleep(500);      // apps take a moment to follow to the new output
                 EndConnectMute();
             }
             ui.BeginInvoke(new Action(() =>
@@ -359,7 +516,7 @@ partial class App
     void SendSwitch(int id, bool on) { link.Send(AapPackets.Switch(id, on)); aap.Settings[id] = on ? 1 : 2; }
 
     // Only modes these AirPods will really accept get a button.
-    static readonly HashSet<int> AdaptiveModels = new HashSet<int> { 0x2014, 0x2024, 0x2027, 0x201B, 0x202D };
+    static readonly HashSet<int> AdaptiveModels = new HashSet<int> { 0x2014, 0x2024, 0x2027, 0x201B, 0x2030, 0x2036, 0x202D };
     static readonly HashSet<int> OffNeedsAllowing = new HashSet<int> { 0x2014, 0x2024, 0x2027 };
     bool AdaptiveOk
     {

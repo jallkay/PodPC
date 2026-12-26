@@ -1,4 +1,5 @@
-// hfp.exe  on|off|status <MAC>
+// hfp.exe  on|off|status <MAC>|active
+// "active" is the pair PodPC is using now (mac= in its settings.txt): the scheduled tasks use it, so they work for every pair.
 // Turns the AirPods' Hands-Free (call) service on or off for this PC, the same switch as
 // Control Panel > Devices and Printers > AirPods > Properties > Services > "Handsfree Telephony".
 // Changing it needs admin. The result is written to hfp-result.txt next to the exe, because an
@@ -11,7 +12,7 @@ using System.Runtime.InteropServices;
 [assembly: System.Reflection.AssemblyCompany("jallkay")]
 [assembly: System.Reflection.AssemblyDescription("Turns the AirPods microphone on or off. Open source: https://github.com/jallkay/PodPC")]
 [assembly: System.Reflection.AssemblyCopyright("MIT License")]
-[assembly: System.Reflection.AssemblyVersion("0.11.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.13.0.0")]
 
 static class Hfp
 {
@@ -38,16 +39,29 @@ static class Hfp
 
     static readonly Guid HandsFree = new Guid("0000111E-0000-1000-8000-00805F9B34FB");
 
+    static string Active()
+    {
+        string f = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".airpods-autoswitch\app\settings.txt");
+        foreach (string line in System.IO.File.ReadAllLines(f))
+        {
+            string m = line.StartsWith("mac=") ? line.Substring(4).Trim() : "";
+            if (System.Text.RegularExpressions.Regex.IsMatch(m, "^[0-9A-Fa-f]{12}$")) return m;
+        }
+        throw new Exception("PodPC hasn't chosen any AirPods yet");
+    }
+
     static int Main(string[] args)
     {
         string outFile = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hfp-result.txt");
         string msg; int rc = 1;
         try
         {
-            if (args.Length < 2) throw new Exception("usage: hfp on|off|status <MAC>");
-            var info = new BLUETOOTH_DEVICE_INFO { dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO)), Address = Convert.ToUInt64(args[1].Replace(":", ""), 16) };
+            if (args.Length < 2) throw new Exception("usage: hfp on|off|status <MAC>|active");
+            string mac = args[1] == "active" ? Active() : args[1].Replace(":", "");
+            var info = new BLUETOOTH_DEVICE_INFO { dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO)), Address = Convert.ToUInt64(mac, 16) };
             int r = BluetoothGetDeviceInfo(IntPtr.Zero, ref info);
             if (r != 0) throw new Exception("device not found (" + r + ")");
+            if (((info.ulClassofDevice >> 8) & 0x1F) != 0x04) throw new Exception("not headphones");     // major class: audio
             if (args[0] != "status")
             {
                 var g = HandsFree;

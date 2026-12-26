@@ -180,6 +180,13 @@ class Tile
         else { focusDisc.BeginAnimation(UIElement.OpacityProperty, null); focusDisc.Opacity = fd; }
     }
 
+    // Another model: the same tile with another picture.
+    public void SetPicture(ImageSource s, double height)
+    {
+        var i = glyph as Image; if (i == null) return;
+        i.Source = s; i.Height = height; i.Width = height * s.Width / s.Height;
+    }
+
     // the other tiles step back while one bud has the spotlight
     public void SetDimmed(bool dim, bool animate)
     {
@@ -189,10 +196,27 @@ class Tile
     }
 }
 
+// One line of the settings page that leads somewhere else.
+class NavRow
+{
+    public readonly ClickPanel Root = new ClickPanel { Margin = new Thickness(0, 10, 0, 10), Background = Brushes.Transparent, Cursor = Cursors.Hand, Whole = true };
+    readonly TextBlock name = new TextBlock { FontSize = 14.5, FontWeight = FontWeights.SemiBold }, note = new TextBlock { FontSize = 12, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock arrow = new TextBlock { Text = "\uE76C", FontSize = 12, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 4, 0) };
+    public NavRow(string title, Action go)
+    {
+        name.Text = title; Access.Button(Root, title, 8);
+        DockPanel.SetDock(arrow, Dock.Right); Root.Children.Add(arrow);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; text.Children.Add(name); text.Children.Add(note);
+        Root.Children.Add(text);
+        Root.MouseLeftButtonUp += delegate { go(); };
+    }
+    public void Set(string sentence, Brush fg, Brush fg2) { name.Foreground = fg; note.Foreground = arrow.Foreground = fg2; note.Text = sentence; System.Windows.Automation.AutomationProperties.SetHelpText(Root, sentence); }
+}
+
 // One line of the settings page: a name, one plain sentence, and an iPhone-style switch.
 class SettingRow
 {
-    public readonly DockPanel Root = new DockPanel { Margin = new Thickness(0, 12, 0, 12), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+    public readonly ClickPanel Root = new ClickPanel { Margin = new Thickness(0, 10, 0, 10), Background = Brushes.Transparent, Cursor = Cursors.Hand, Whole = true };
     readonly TextBlock name = new TextBlock { FontSize = 14.5, FontWeight = FontWeights.SemiBold }, note = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), LineHeight = 16 };
     readonly Border track = new Border { Width = 46, Height = 28, CornerRadius = new CornerRadius(14), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
     readonly TranslateTransform slide = new TranslateTransform();
@@ -202,7 +226,7 @@ class SettingRow
 
     public SettingRow(string title, Action<bool> changed)
     {
-        name.Text = title;
+        name.Text = title; Root.State = () => On; Access.Button(Root, title, 8);
         var knob = new Ellipse
         {
             Width = 24, Height = 24, Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(2, 0, 0, 0), RenderTransform = slide,
@@ -218,7 +242,7 @@ class SettingRow
     public void Set(bool on, bool isEnabled, string sentence, Brush fg, Brush fg2, bool light, bool animate)
     {
         On = on; enabled = isEnabled;
-        name.Foreground = fg; note.Foreground = fg2; note.Text = sentence;
+        name.Foreground = fg; note.Foreground = fg2; note.Text = sentence; System.Windows.Automation.AutomationProperties.SetHelpText(Root, sentence);
         Root.Cursor = enabled ? Cursors.Hand : Cursors.Arrow; track.Opacity = enabled ? 1 : 0.45;
         var c = on ? Color.FromRgb(52, 199, 89) : light ? Color.FromArgb(0x2C, 60, 60, 67) : Color.FromArgb(0x3C, 255, 255, 255);
         double x = on ? 18 : 0;
@@ -235,7 +259,7 @@ class SettingRow
     }
 }
 
-class Popup : Window
+partial class Popup : Window
 {
     public event Action PrimaryClicked, ReportClicked, TeachClicked;
     public event Action<bool> AutoSwitched, SmartSwitched;
@@ -243,7 +267,7 @@ class Popup : Window
 
     // noise control (only with the AAP service)
     readonly Border modesBg = new Border();
-    readonly Border[] modeBtn = new Border[4];
+    readonly ClickBorder[] modeBtn = new ClickBorder[4];
     readonly TextBlock[] modeTxt = new TextBlock[4];
     bool modesOn; int modeShown = -1;
 
@@ -261,7 +285,7 @@ class Popup : Window
     readonly TextBlock status = new TextBlock { FontSize = 13 };
     readonly Ellipse dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(1, 1, 7, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock hint = new TextBlock { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 9, 0, 0) };
-    readonly Border gear = RoundButton("\uE713", 14), btn = new Border();
+    readonly ClickBorder gear = RoundButton("\uE713", 14, "Settings"), btn = new ClickBorder();
     readonly TextBlock btnText = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly Tile left, right, caseT;
     // AirPods Max: one large tile in place of left / right / case
@@ -302,6 +326,7 @@ class Popup : Window
         host.Padding = new Thickness(22, 18, 22, 20);
         card.Children.Add(host);
         outer.Children.Add(card);
+        BuildClose();
         Content = outer;
 
         // header
@@ -333,7 +358,7 @@ class Popup : Window
             mg.ColumnDefinitions.Add(new ColumnDefinition());
             int mode = i + 1;
             var t = new TextBlock { Text = labels[i], FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            var b = new Border { Height = 26, CornerRadius = new CornerRadius(13), Cursor = Cursors.Hand, Child = t, Background = Brushes.Transparent };
+            var b = Access.Button(new ClickBorder { Height = 26, CornerRadius = new CornerRadius(13), Cursor = Cursors.Hand, Child = t, Background = Brushes.Transparent, State = () => modeShown == mode }, labels[i] == "Noise Cancel" ? "Noise Cancellation" : labels[i], 13);
             b.MouseLeftButtonUp += delegate { if (ModeClicked != null) ModeClicked(mode); };
             Grid.SetColumn(b, i); mg.Children.Add(b);
             modeBtn[i] = b; modeTxt[i] = t;
@@ -341,18 +366,22 @@ class Popup : Window
         modesBg.Child = mg; modesBg.CornerRadius = new CornerRadius(16); modesBg.Padding = new Thickness(3);
         modesBg.Margin = new Thickness(0, 0, 0, 14); modesBg.Visibility = Visibility.Collapsed;
         stack.Children.Add(modesBg);
+        BuildLinks(); stack.Children.Add(linksRow);
         // button
         btn.Height = 40; btn.CornerRadius = new CornerRadius(20); btn.Cursor = Cursors.Hand; btn.BorderThickness = new Thickness(1);
         BuildIndicator();
         var bc = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         bc.Children.Add(ind); bc.Children.Add(btnText);
-        btn.Child = bc;
+        btn.Child = bc; Access.Button(btn, "Use on this PC", 20);
         btn.MouseLeftButtonUp += delegate { if (PrimaryClicked != null) PrimaryClicked(); };
         Press(btn);
         stack.Children.Add(btn);
         stack.Children.Add(hint);
-        mainPane = stack; BuildSettings();
-        var panes = new Grid(); panes.Children.Add(mainPane); panes.Children.Add(setPane);
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(newText, System.Windows.Automation.AutomationLiveSetting.Polite);
+        Title = "PodPC"; KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
+        mainPane = stack; BuildSettings(); BuildDevices(); BuildNew(); BuildMore();
+        var panes = new Grid(); panes.Children.Add(mainPane); panes.Children.Add(setPane); panes.Children.Add(devPane); panes.Children.Add(newPane); panes.Children.Add(morePane);
         host.Child = panes;
         SizeChanged += delegate { if (IsVisible) { Place(); EnsureShadow(); } };
 
@@ -364,7 +393,7 @@ class Popup : Window
             var hs = HwndSource.FromHwnd(h);
             if (hs != null && hs.CompositionTarget != null) dpi = hs.CompositionTarget.TransformToDevice.M11;
         };
-        hideTimer.Tick += delegate { if (!IsMouseOver) FadeOut(); };
+        hideTimer.Tick += delegate { if (!IsMouseOver && !Editing) FadeOut(); };
         MouseEnter += delegate { hideTimer.Stop(); };
         MouseLeave += delegate { if (IsVisible && !hiding) { hideTimer.Stop(); hideTimer.Start(); } };
         Deactivated += delegate { if (userOpened) FadeOut(); };
@@ -387,8 +416,9 @@ class Popup : Window
 
     public void ShowNear(bool byUser, double seconds)
     {
-        if (!byUser && !IsVisible && FullScreenBusy()) return;
-        if (byUser) userOpened = true;
+        if (!byUser && (!IsVisible || hiding) && (!PopUps || FullScreenBusy())) return;
+        if (!byUser && DateTime.Now < quietUntil && (!IsVisible || hiding) && !(page == 3 && newStep == 0 && !offer)) return;      // just closed with the x
+        if (byUser) { userOpened = true; quietUntil = DateTime.MinValue; }
         bool wasHidden = !IsVisible || hiding || Opacity < 0.05;
         hiding = false;
         if (!IsVisible) { Opacity = 0; Show(); }
@@ -396,7 +426,7 @@ class Popup : Window
         Place();
         EnsureShadow();
         KickGlass(wb == null);                    // very first frame is done synchronously
-        if (byUser) Activate();
+        if (byUser) { Activate(); if (wasHidden) FocusPage(); }
         if (wasHidden)
         {
             userOpened = byUser;
@@ -406,7 +436,8 @@ class Popup : Window
             zoom.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.92, 1, TimeSpan.FromMilliseconds(520)) { EasingFunction = spring });
         }
         glassTimer.Start();
-        if (settingsOpen) seconds = Math.Max(seconds, 30);
+        if (page == 1 || page == 2 || page == 4) seconds = Math.Max(seconds, 30);
+        if (page == 3 && newStep == 1) seconds = 120;
         hideTimer.Stop(); hideTimer.Interval = TimeSpan.FromSeconds(seconds); hideTimer.Start();
     }
 
@@ -442,7 +473,7 @@ class Popup : Window
         zoom.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
         zoom.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
         var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(180));
-        a.Completed += delegate { if (hiding) { Hide(); glassTimer.Stop(); hiding = false; userOpened = false; OpenSettings(false); } };
+        a.Completed += delegate { if (hiding) { Hide(); glassTimer.Stop(); hiding = false; userOpened = false; ShowPage(0); } };
         BeginAnimation(OpacityProperty, a);
     }
 
@@ -452,7 +483,7 @@ class Popup : Window
     Brush Track { get { return new SolidColorBrush(light ? Color.FromArgb(0x1E, 0, 0, 0) : Color.FromArgb(0x30, 255, 255, 255)); } }
 
     PodState lastS; int lastCase = -1, lastL = -1, lastR = -1; Color lastDot;
-    DispatcherTimer focusTimer; bool previewing;
+    DispatcherTimer focusTimer; internal bool previewing;
 
     // debug: render the card over a sample backdrop to a PNG (no screen capture, no animation)
     public void SavePreview(string path, PodState s, string statusText, ImageSource backdrop)
@@ -481,12 +512,18 @@ class Popup : Window
     }
     public void SetLightForPreview(bool l) { light = l; ApplyTheme(); }
 
+    // Another pair: its batteries aren't the last one's.
+    public void ResetValues() { lastS = null; lastL = lastR = lastCase = -1; UpdateValues(); }
+
+    string maxColour;
     // Switches the card to over-ear headphones: one big tile with the headphones drawn in their colour.
     public void SetOverEar(bool on, string colour)
     {
         overEar = on;
+        if (maxT != null && on && colour != maxColour) { batteryRow.Children.Remove(maxT.Root); maxT = null; }
         if (on && maxT == null)
         {
+            maxColour = colour;
             var art = (Image)MaxGlyph(colour); art.Width = 114; art.Height = 114 * art.Source.Height / art.Source.Width;
             maxT = new Tile("", art, false, true);
             Grid.SetColumnSpan(maxT.Root, 3);
@@ -521,17 +558,52 @@ class Popup : Window
             p.SavePreview(System.IO.Path.Combine(dir, "1-case-open" + sfx + ".png"), st(80, false, 80, false, 50, true, true), "Case open", wb);
             p.SavePreview(System.IO.Path.Combine(dir, "2-left-out" + sfx + ".png"), st(80, false, -1, false, -1, false, true), "Left out of case", wb);
             p.SavePreview(System.IO.Path.Combine(dir, "3-left-in-ear" + sfx + ".png"), st(80, true, -1, false, -1, false, true), "Left in ear", wb);
+            foreach (int md in new[] { 0x2019, 0x200F }) { var pm = new Popup(); pm.SetLightForPreview(lt); pm.SetModel(md); pm.PreviewTitle = md == 0x2019 ? "AirPods 4" : "AirPods 2"; pm.SavePreview(System.IO.Path.Combine(dir, "20-model-" + md.ToString("X4") + sfx + ".png"), st(80, false, 80, false, 50, true, true), "Case open", wb); }
             var q = new Popup(); q.SetLightForPreview(lt);
             var s4 = st(78, true, 80, false, 50, false, true); s4.RChg = true;
             q.SavePreview(System.IO.Path.Combine(dir, "4-left-only-settled" + sfx + ".png"), s4, "Left in ear \u00B7 Right in case", wb);
             var r = new Popup(); r.SetLightForPreview(lt);
             r.SetModes(true, 4, false, true);
             r.SavePreview(System.IO.Path.Combine(dir, "5-both-in-ear" + sfx + ".png"), st(78, true, 77, true, 50, false, false), "Connected to this PC", wb);
+            foreach (bool pc in new[] { true, false })
+            {
+                var tw = new Popup(); tw.SetLightForPreview(lt); tw.SetModes(true, 4, false, true); tw.PrimaryLabel = pc ? "Send back to iPhone" : "Use on this PC";
+                tw.SetLinks(pc ? "Sam\u2019s iPhone" : "Samantha\u2019s work iPhone 17 Pro", "iPhone", pc, pc ? "Playing" : "Connected", pc ? "Connected" : "Playing");
+                tw.SavePreview(System.IO.Path.Combine(dir, "21-two-devices-" + (pc ? "pc" : "phone") + sfx + ".png"), st(78, true, 77, true, 50, false, false), pc ? "Connected to this PC" : "On your iPhone \u00B7 ready here too", wb);
+            }
+            var bd0 = new Popup(); bd0.SetLightForPreview(lt);
+            bd0.SavePreview(System.IO.Path.Combine(dir, "12-bluetooth" + sfx + ".png"), null, "Bluetooth isn't working", wb);
             var se = new Popup(); se.SetLightForPreview(lt); se.SetModes(true, 4, false, true);
-            se.previewing = true; se.SetSettings(true, true, 1); se.OpenSettings(true);
+            se.previewing = true; se.SetSettings(true, true, 1); se.SetNotes(null, null, "AirPods Pro 3, Living room Max"); se.OpenSettings(true);
             se.SavePreview(System.IO.Path.Combine(dir, "10-settings" + sfx + ".png"), st(78, true, 77, true, 50, false, false), "Connected to this PC", wb);
             var sn = new Popup(); sn.SetLightForPreview(lt); sn.previewing = true; sn.SetSettings(true, false, 2); sn.OpenSettings(true);
             sn.SavePreview(System.IO.Path.Combine(dir, "11-settings-basic" + sfx + ".png"), st(78, true, 77, true, 50, false, false), "Connected to this PC", wb);
+            var hb = new Popup(); hb.SetLightForPreview(lt); hb.previewing = true; hb.SetSettings(false, false, 3); hb.SetNotes("Off until you've used these on this PC once.", "Xbox Wireless Controller", "Studio pair"); hb.OpenSettings(true);
+            hb.SavePreview(System.IO.Path.Combine(dir, "13-settings-controller" + sfx + ".png"), st(78, true, 77, true, 50, false, false), "Connected to this PC", wb);
+            var mo = new Popup(); mo.SetLightForPreview(lt); mo.previewing = true; mo.SetOptions(true, true, true, true, false, false, true); mo.ShowPage(4);
+            mo.SavePreview(System.IO.Path.Combine(dir, "17-more" + sfx + ".png"), st(78, true, 77, true, 50, false, false), "", wb);
+            var of = new Popup(); of.SetLightForPreview(lt); of.previewing = true; of.ShowOffer("Tell you about new versions?", "PodPC would ask GitHub once a day. It sends nothing about you, and never installs anything by itself.", "Yes please", "No thanks", null, null);
+            of.SavePreview(System.IO.Path.Combine(dir, "18-updates-question" + sfx + ".png"), st(78, true, 77, true, 50, false, false), "", wb);
+            var bo = new Popup(); bo.SetLightForPreview(lt); bo.PrimaryLabel = "Turn on Bluetooth";
+            bo.SavePreview(System.IO.Path.Combine(dir, "19-bluetooth-off" + sfx + ".png"), null, "Bluetooth is off", wb);
+            foreach (int stp in new[] { 0, 1, 2 })
+            {
+                var nw = new Popup(); nw.SetLightForPreview(lt);
+                nw.PreviewNew(stp == 2 ? "AirPods 3" : "AirPods Max 2", stp != 2, false, stp, stp == 1 ? App.HowToFlash(0x202D) : "They're set up on this PC. You can name them under Settings \u203A Known devices.");
+                nw.SavePreview(System.IO.Path.Combine(dir, "16-new-" + stp + sfx + ".png"), st(78, true, 77, true, 50, false, false), "", wb);
+            }
+            foreach (string ed in new[] { null, "B" })
+            {
+                var kd = new Popup(); kd.SetLightForPreview(lt); kd.previewing = true; kd.SetModes(true, 4, false, true);
+                kd.SetDevices(new System.Collections.Generic.List<DeviceItem> {
+                    new DeviceItem { Id = "A", Title = "AirPods Pro 3", Note = "L 78% R 77% \u00B7 connected", Kind = "buds", Current = true, CanUse = true },
+                    new DeviceItem { Id = "B", Title = "Living room Max", Custom = "Living room Max", Note = "AirPods Max 2 \u00B7 90% \u00B7 nearby", Kind = "overear", Colour = "midnight", CanUse = true },
+                    new DeviceItem { Id = "C", Title = "Old pair", Custom = "Old pair", Note = "AirPods 3 \u00B7 not paired with this PC", Kind = "buds", CanRemove = true },
+                    new DeviceItem { Id = "H", Title = "iPhone", Note = "connected to your AirPods", Kind = "iPhone", IsHost = true },
+                    new DeviceItem { Id = "I", Title = "Travel iPad", Custom = "Travel iPad", Note = "iPad \u00B7 has shared your AirPods", Kind = "iPad", IsHost = true, CanRemove = true } });
+                kd.ShowPage(2); if (ed != null) kd.Edit(ed);
+                kd.SavePreview(System.IO.Path.Combine(dir, (ed == null ? "14-devices" : "15-devices-rename") + sfx + ".png"), st(78, true, 77, true, 50, false, false), "Connected to this PC", wb);
+            }
             // AirPods Max 2 (PRODUCT)RED: awake out of the Smart Case, then on the head, then charging
             foreach (string col in new[] { "red", "midnight" })
             {
@@ -618,6 +690,7 @@ class Popup : Window
         if (status.Text != statusText)
         {
             status.Text = statusText;
+            if (IsVisible) Access.Announce(status);
             if (IsVisible) status.BeginAnimation(OpacityProperty, new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(220)));
         }
         lastDot = dotColor; dot.Fill = new SolidColorBrush(dotColor);
@@ -671,7 +744,7 @@ class Popup : Window
             btnText.Foreground = onPc ? fg : Brushes.White;
             btn.Background = onPc ? Neutral() : GlassTint(Blue, 0xE0);
         }
-        btn.BorderBrush = Rim();
+        btn.BorderBrush = Rim(); System.Windows.Automation.AutomationProperties.SetName(btn, btnText.Text);
     }
 
     Brush Neutral()
@@ -696,7 +769,7 @@ class Popup : Window
             new GradientStop(Color.FromArgb(0x70, 255, 255, 255), 1) }, new Point(0, 0), new Point(1, 1));
     }
 
-    void ApplyTheme() { UpdateValues(); UpdateModes(); UpdateSettings(false); }
+    void ApplyTheme() { UpdateValues(); UpdateModes(); UpdateLinks(); UpdateSettings(false); if (page == 2 && !Editing) DrawDevices(); PaintNew(); PaintClose(); UpdateMore(false); }
 
     public void SetModes(bool show, int mode, bool offOk, bool adaptiveOk)
     {
@@ -725,50 +798,67 @@ class Popup : Window
 
     // ------------------------------------------------------------------ settings, on the back of the same card
     // Two switches. Everything else PodPC decides for itself.
-    FrameworkElement mainPane; DockPanel setPane; bool settingsOpen;
-    readonly Border backBtn = RoundButton("\uE76B", 11), setGroup = new Border { CornerRadius = new CornerRadius(18), Padding = new Thickness(16, 4, 14, 4) };
+    FrameworkElement mainPane; DockPanel setPane; int page;      // 0 the front, 1 settings, 2 known devices, 3 new AirPods or a question, 4 more options
+    bool settingsOpen { get { return page != 0; } }
+    readonly ClickBorder backBtn = RoundButton("\uE76B", 11, "Back"); readonly Border setGroup = new Border { CornerRadius = new CornerRadius(18), Padding = new Thickness(16, 4, 14, 4) };
     readonly TextBlock setTitle = new TextBlock { Text = "Settings", FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 1) };
     readonly Border setLine = new Border { Height = 1 };
-    readonly TextBlock foot = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock reportLink = Link("Report a problem"), teachLink = Link("Teach PodPC");
-    SettingRow autoRow, smartRow; bool smartOn; int smartState = 1;
+    readonly ClickText foot = new ClickText { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
+    readonly ClickText reportLink = Link("Report a problem"), teachLink = Link("Teach PodPC"), moreLink = Link("More options");
+    SettingRow autoRow, smartRow; NavRow devicesRow; readonly Border setLine2 = new Border { Height = 1 }; string autoNote, heldBack, devicesNote = "";
+    bool smartOn; int smartState = 1;
     public bool CanTeach;
 
-    static Border RoundButton(string icon, double size)
+    static ClickBorder RoundButton(string icon, double size, string name)
     {
-        var b = new Border
+        var b = new ClickBorder
         {
             Width = 28, Height = 28, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
             Child = new TextBlock { Text = icon, FontSize = size, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
         };
         Press(b);
-        return b;
+        return Access.Button(b, name, 14);
     }
-    static TextBlock Link(string text) { return new TextBlock { Text = text, FontSize = 12, Cursor = Cursors.Hand, Background = Brushes.Transparent, Padding = new Thickness(0, 4, 0, 4), VerticalAlignment = VerticalAlignment.Center }; }
+    static ClickText Link(string text) { return Access.Button(new ClickText { Text = text, FontSize = 12, Cursor = Cursors.Hand, Background = Brushes.Transparent, Padding = new Thickness(0, 4, 0, 4), VerticalAlignment = VerticalAlignment.Center }, text, 4); }
 
     void BuildSettings()
     {
         autoRow = new SettingRow("Switch automatically", on => { auto = on; UpdateSettings(true); if (AutoSwitched != null) AutoSwitched(on); });
-        smartRow = new SettingRow("Smart listening", on => { smartOn = on; UpdateSettings(true); if (SmartSwitched != null) SmartSwitched(on); });
+        smartRow = new SettingRow("Smart listening", on =>
+        {
+            if (smartState == 3) { if (AllowClicked != null) AllowClicked(); return; }
+            smartOn = on; UpdateSettings(true); if (SmartSwitched != null) SmartSwitched(on);
+        });
+        devicesRow = new NavRow("Known devices", () => ShowPage(2));
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16) };
         backBtn.MouseLeftButtonUp += delegate { OpenSettings(false); };
         head.Children.Add(backBtn); head.Children.Add(setTitle);
-        var rows = new StackPanel(); rows.Children.Add(autoRow.Root); rows.Children.Add(setLine); rows.Children.Add(smartRow.Root);
+        var rows = new StackPanel(); rows.Children.Add(autoRow.Root); rows.Children.Add(setLine); rows.Children.Add(smartRow.Root); rows.Children.Add(setLine2); rows.Children.Add(devicesRow.Root);
         setGroup.Child = rows;
         var bottom = new DockPanel { Margin = new Thickness(4, 12, 4, 0), LastChildFill = false };
         reportLink.MouseLeftButtonUp += delegate { if (ReportClicked != null) ReportClicked(); };
         teachLink.MouseLeftButtonUp += delegate { if (TeachClicked != null) TeachClicked(); };
-        teachLink.Margin = new Thickness(18, 0, 0, 0);
-        var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        foot.Text = "PodPC " + v.Major + "." + v.Minor;
+        moreLink.MouseLeftButtonUp += delegate { ShowPage(4); };
+        teachLink.Margin = moreLink.Margin = new Thickness(16, 0, 0, 0);
+        Access.Button(foot, "PodPC", 4); SetUpdate(null);
+        foot.Cursor = Cursors.Hand; foot.ToolTip = "See what's new and check for updates (opens GitHub)"; foot.Background = Brushes.Transparent;
+        foot.MouseLeftButtonUp += delegate { try { System.Diagnostics.Process.Start("https://github.com/jallkay/PodPC/releases/latest"); } catch { } };
         DockPanel.SetDock(foot, Dock.Right); bottom.Children.Add(foot);
-        bottom.Children.Add(reportLink); bottom.Children.Add(teachLink);
+        bottom.Children.Add(reportLink); bottom.Children.Add(moreLink); bottom.Children.Add(teachLink);
         setPane = new DockPanel { Visibility = Visibility.Collapsed, LastChildFill = false };
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(setGroup, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom);
         setPane.Children.Add(head); setPane.Children.Add(setGroup); setPane.Children.Add(bottom);
     }
 
-    // smart: 0 these AirPods can't do it, 1 ready, 2 needs the hand-over service
+    // auto: a sentence instead of the usual one; held: the controller that keeps the hand-over service from starting
+    public void SetNotes(string auto, string held, string devices)
+    {
+        if (autoNote == auto && heldBack == held && devicesNote == devices) return;
+        autoNote = auto; heldBack = held; devicesNote = devices;
+        UpdateSettings(false);
+    }
+
+    // smart: 0 these AirPods can't do it, 1 ready, 2 needs the hand-over service, 3 the service is held back by a controller
     public void SetSettings(bool autoOn, bool smart, int state)
     {
         if (auto == autoOn && smartOn == smart && smartState == state && autoRow.On == autoOn) return;
@@ -781,12 +871,14 @@ class Popup : Window
         if (setPane == null) return;
         Brush fg = Fg, fg2 = Fg2;
         backBtn.Background = Neutral(); backBtn.BorderBrush = Rim(); ((TextBlock)backBtn.Child).Foreground = fg;
-        setTitle.Foreground = fg; foot.Foreground = fg2; setLine.Background = Track;
+        setTitle.Foreground = fg; foot.Foreground = fg2; setLine.Background = setLine2.Background = Track;
+        devicesRow.Set(devicesNote == "" ? "Your AirPods and their names." : devicesNote, fg, fg2);
         setGroup.Background = new SolidColorBrush(light ? Color.FromArgb(0x7A, 255, 255, 255) : Color.FromArgb(0x18, 255, 255, 255));
-        reportLink.Foreground = teachLink.Foreground = new SolidColorBrush(light ? Color.FromRgb(0, 102, 204) : Color.FromRgb(90, 170, 255));
+        if (newer) foot.Foreground = new SolidColorBrush(light ? Color.FromRgb(0, 102, 204) : Color.FromRgb(90, 170, 255));
+        reportLink.Foreground = teachLink.Foreground = moreLink.Foreground = new SolidColorBrush(light ? Color.FromRgb(0, 102, 204) : Color.FromRgb(90, 170, 255));
         teachLink.Visibility = CanTeach ? Visibility.Visible : Visibility.Collapsed;
-        autoRow.Set(auto, true, "Play something on this PC and your " + (overEar ? "headphones" : "AirPods") + " come over.", fg, fg2, light, animate);
-        smartRow.Set(smartOn && smartState == 1, smartState == 1, smartState == 2 ? "Needs Mac-style hand-over. Run PodPC Setup to add it."
+        autoRow.Set(auto, true, autoNote ?? "Play something on this PC and your " + (overEar ? "headphones" : "AirPods") + " come over.", fg, fg2, light, animate);
+        smartRow.Set(smartOn && smartState == 1, smartState == 1 || smartState == 3, smartState == 3 ? "Off while " + heldBack + " is paired. Click to allow it." : smartState == 2 ? "Needs Mac-style hand-over. Run PodPC Setup to add it."
             : "Adapts to the noise around you, and turns the sound down when you talk.", fg, fg2, light, animate);
         smartRow.Root.Visibility = setLine.Visibility = smartState == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -813,14 +905,22 @@ class Popup : Window
 
     public void ShowSettings() { OpenSettings(true); ShowNear(true, 30); }
 
-    void OpenSettings(bool open)
+    public void CloseSettings() { ShowPage(0); }
+    void OpenSettings(bool open) { ShowPage(open ? 1 : 0); }
+
+    void ShowPage(int to)
     {
-        if (open == settingsOpen) return;
-        settingsOpen = open;
-        UpdateSettings(false);
+        if (to == page) return;
+        bool open = to > page; page = to;
+        StopEditing(); UpdateSettings(false);
+        if (to == 2) { devHint.Text = UsualHint; if (DevicesOpened != null) DevicesOpened(); DrawDevices(); devScroll.ScrollToTop(); }
         // The front stays in the layout, so the card keeps its size while it turns to the settings and back.
-        FrameworkElement show = open ? (FrameworkElement)setPane : mainPane, hide = open ? mainPane : (FrameworkElement)setPane;
-        hide.Visibility = open ? Visibility.Hidden : Visibility.Collapsed; show.Visibility = Visibility.Visible;
+        mainPane.Visibility = to == 0 ? Visibility.Visible : Visibility.Hidden;
+        setPane.Visibility = to == 1 ? Visibility.Visible : Visibility.Collapsed; devPane.Visibility = to == 2 ? Visibility.Visible : Visibility.Collapsed;
+        newPane.Visibility = to == 3 ? Visibility.Visible : Visibility.Collapsed; if (to == 3) PaintNew(); else offer = false;
+        morePane.Visibility = to == 4 ? Visibility.Visible : Visibility.Collapsed; if (to == 4) UpdateMore(false);
+        FocusPage();
+        FrameworkElement show = to == 0 ? mainPane : to == 1 ? setPane : to == 2 ? devPane : to == 3 ? (FrameworkElement)newPane : morePane;
         if (!IsVisible || previewing) return;
         var t = new TranslateTransform(); show.RenderTransform = t;
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -1072,19 +1172,6 @@ class Popup : Window
     }
 
     // ------------------------------------------------------------------ glyphs (built once)
-    static UIElement Bud(bool left)
-    {
-        var body = new LinearGradientBrush(Color.FromRgb(255, 255, 255), Color.FromRgb(212, 212, 218), new Point(0.2, 0), new Point(0.8, 1));
-        var edge = new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0));
-        var c = new Canvas { Width = 22, Height = 30, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var shadow = new Ellipse { Width = 14, Height = 4, Fill = new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)) }; Canvas.SetLeft(shadow, 4); Canvas.SetTop(shadow, 27);
-        var tip = new Ellipse { Width = 8, Height = 9, Fill = new SolidColorBrush(Color.FromRgb(168, 168, 176)) }; Canvas.SetLeft(tip, left ? 0 : 14); Canvas.SetTop(tip, 4);
-        var head = new Ellipse { Width = 16, Height = 15, Fill = body, Stroke = edge, StrokeThickness = 0.6 }; Canvas.SetLeft(head, left ? 2 : 4); Canvas.SetTop(head, 1);
-        var mesh = new Ellipse { Width = 4, Height = 4, Fill = new SolidColorBrush(Color.FromRgb(58, 58, 64)) }; Canvas.SetLeft(mesh, left ? 11 : 7); Canvas.SetTop(mesh, 4);
-        var stem = new Rectangle { Width = 5.5, Height = 16, RadiusX = 2.75, RadiusY = 2.75, Fill = body, Stroke = edge, StrokeThickness = 0.6 }; Canvas.SetLeft(stem, left ? 12 : 4.5); Canvas.SetTop(stem, 12);
-        c.Children.Add(shadow); c.Children.Add(tip); c.Children.Add(head); c.Children.Add(stem); c.Children.Add(mesh);
-        return c;
-    }
 
     // AirPods Max from the front: one thick soft-touch arch whose rails hold the knit mesh, steel collars and
     // short telescoping rods, and two aluminium cups that lean in like an upside-down V with big knit cushions
@@ -1220,13 +1307,4 @@ class Popup : Window
         return img;
     }
 
-    static UIElement CaseGlyph()
-    {
-        var body = new LinearGradientBrush(Color.FromRgb(255, 255, 255), Color.FromRgb(208, 208, 214), 90);
-        var g = new Grid { Width = 32, Height = 25, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        g.Children.Add(new Border { CornerRadius = new CornerRadius(9), Background = body, BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)), BorderThickness = new Thickness(0.6) });
-        g.Children.Add(new Rectangle { Height = 0.8, Fill = new SolidColorBrush(Color.FromArgb(0x90, 110, 110, 118)), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(1, 8, 1, 0) });
-        g.Children.Add(new Ellipse { Width = 3, Height = 3, Fill = new SolidColorBrush(Green), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 5) });
-        return g;
-    }
 }

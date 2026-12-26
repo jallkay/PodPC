@@ -1,10 +1,15 @@
-# PodPC: AirPods automatic switching for Windows (iPhone ⇄ PC)
+# PodPC: the free AirPods app for Windows that switches by itself
 
-**Make AirPods work with a Windows PC the way they work with a Mac.** PodPC is a free, open-source
-Windows 11 tray app that switches your AirPods between your iPhone and your PC automatically. It shows
-AirPods battery, case and in-ear status in an Apple-style popup. With the optional protocol proxy it
-also gets noise control, ear detection, 1% battery, and the iPhone's own **"Moved to Mac"** handover
-banner. The basic app installs no drivers. No Test Mode, no BIOS or Secure Boot changes.
+**Press play on your PC, and your AirPods move over from your iPhone.** Play something on the iPhone, and they go
+back. PodPC makes AirPods work with Windows 11 the way they do with a Mac:
+
+- **Switches between iPhone and PC automatically**, and your iPhone says "Moved to Mac"
+- **Battery** for each AirPod and the case, as soon as you open it
+- **Pauses** when you take one out
+- **Noise Cancellation, Transparency and Adaptive** from your PC
+- **No more phone-quality sound:** the microphone is only on during calls
+
+Free and open source. No Test Mode, and nothing to change in the BIOS.
 
 *PodPC was called AirPodsBar until December 2026. Old links redirect here.*
 
@@ -13,7 +18,7 @@ banner. The basic app installs no drivers. No Test Mode, no BIOS or Secure Boot 
   <img src="docs/images/popup-dark.png" width="420" alt="PodPC popup in dark mode: left AirPod in ear, Use on this PC button">
 </p>
 
-> Tested with **AirPods Pro 3** on **Windows 11** with an **Intel AX210** Bluetooth adapter and an iPhone.
+> Tested with **AirPods Pro 3**, and in part with **AirPods Max 2**, on **Windows 11** with an **Intel AX210** Bluetooth adapter and an iPhone.
 > Other AirPods and adapters should work but aren't tested yet; reports are welcome in
 > [Issues](../../issues).
 
@@ -40,12 +45,14 @@ PodPC fixes that.
 | Battery for left, right and case, charging, lid open, in-ear: Apple-style "Liquid Glass" popup | ✓ (10% steps) | ✓ (1% steps) |
 | Popup when you open the case or take a bud out, like an iPhone | ✓ | ✓ |
 | "Use on this PC" button, **Ctrl+Alt+A**, tray menu, command line | ✓ | ✓ |
-| Sound output moves to the AirPods; nothing blasts out of the laptop speakers when they leave | ✓ | ✓ |
+| Sound output moves to the AirPods; nothing blasts out of the laptop speakers while they come or go | ✓ | ✓ |
 | Pause when you take an AirPod out, resume when you put it back | ✓ | ✓ (instant) |
 | AirPods mic switched on only for calls (Teams, Zoom, Meet, Discord...) | ✓ | ✓ |
 | Noise control on the card or with **Ctrl+Alt+N**: Noise Cancellation, Transparency, Adaptive, Off | | ✓ |
 | **Smart listening:** adapts to the noise around you, and turns the sound down while you talk | | ✓ |
+| Both devices on the card, with the one that has the sound in blue: click either to move the sound there | | ✓ |
 | Your iPhone shows **"Moved to Mac"** when the PC takes them | | ✓ |
+| Several pairs, each with its own name, battery and settings; PodPC follows the one you're using | ✓ | ✓ (recognises each pair by its own key) |
 | Take the AirPods in a few seconds (usually 2-5 s) without unpairing or opening Settings, and tell the iPhone | | ✓ |
 
 ## Install
@@ -147,7 +154,47 @@ There are two, behind the gear on the card. PodPC works everything else out for 
   the sound follows the noise around you and drops while you talk. These settings are kept in the AirPods, so your
   iPhone shows them too, and turning this off puts back what you had. It needs the proxy and AirPods that support it.
 
+<p align="center"><img src="docs/images/popup-two-devices.png" width="420" alt="PodPC's card with This PC playing and Sam's iPhone connected, side by side"></p>
 <p align="center"><img src="docs/images/popup-settings.png" width="420" alt="PodPC settings: Switch automatically and Smart listening"></p>
+
+**More options**, at the bottom of that page, has the few things some people want differently: cards that pop up by
+themselves, pausing when you take an AirPod out, using the PC's own microphone on calls (which keeps the sound at full
+quality), squeezing an AirPod to mute yourself on a call (with the proxy; new, so please say how it goes), the battery on the tray icon, and being told about updates.
+
+**Known devices**, on the same page, lists your AirPods and the iPhones, iPads and Macs they're shared with.
+
+<p align="center"><img src="docs/images/popup-devices.png" width="420" alt="PodPC's Known devices page: two pairs of AirPods, an iPhone and an iPad, each with a name that can be changed"></p>
+
+### Can I use more than one pair of AirPods?
+Yes. Pair them all with Windows, and PodPC keeps a name, battery and settings for each. It moves to another pair when
+that one connects to this PC, when you open its case next to the PC, or when you pick it under *Settings › Known devices*
+(or right-click the tray icon › AirPods). It never leaves a pair that's connected, and never changes during a call.
+
+A new pair doesn't come over by itself until it has been used on this PC once with "Use on this PC". On a shared PC, the
+second pair may be someone else's, and playing a video shouldn't take their headphones.
+
+### What if a pair isn't set up on this PC yet?
+Open its case (or take AirPods Max out of theirs) right next to the PC. A card offers to connect them and says how to make
+their light flash. It only comes up for a pair that's very close, once a day at most, and not again for that model if you
+close it with the ×.
+
+### I switch between an iPhone and an iPad too. Does PodPC get in the way?
+It did: AirPods hold two connections, and with the proxy PodPC kept one of them. From 0.13, once PodPC has seen a pair used
+with two or more other Apple devices, it lets go of it as soon as this PC is done: 20 seconds after the sound moves away, or
+a minute after the PC goes quiet. Coming back then takes a second or two longer. With just an iPhone nothing changes.
+
+### My iPhone plays through its own speaker after I pause the PC. Why?
+Give it about three seconds after you pause: that's when PodPC lets go of your AirPods. If an app still uses the phone's
+speaker, close and reopen it, or choose your AirPods in Control Centre. We've seen this with TikTok, while Spotify came back
+every time.
+
+### Can I change the names?
+Yes: *Settings › Known devices*, then the pencil. The names stay on this PC; your iPhone keeps its own.
+
+### I use a Bluetooth controller or keyboard. Does the proxy work?
+Yes, but switch it on before you install the proxy. Windows makes one first connection to it, and can forget the pairing
+if it's switched off at that moment. Setup tells you when this applies and asks first. If you pair one later, the
+settings page says so and lets you allow it.
 
 ### Will my iPhone say "Moved to" my PC?
 Yes, with the proxy. iOS shows a device type rather than the PC's name, so it reads "Moved to Mac".
@@ -167,7 +214,9 @@ You don't have to take my word for it:
   Windows machine, upgrades it from the old version and uninstalls it.
 - **You can check that your file is the one GitHub built:**
   `gh attestation verify PodPCSetup.exe --repo jallkay/PodPC`. Its SHA-256 is in `SHA256SUMS.txt` too.
-- It has no accounts, ads or telemetry. Problem reports are saved to your Desktop and go nowhere unless you
+- It has no accounts, ads or telemetry, and it doesn't go online unless you say yes to being told about updates. Then it
+  asks GitHub for the newest version number once a day (about 6 KB). It sends nothing about you, though GitHub sees your
+  IP address as any website does, and it never downloads or installs anything by itself. Problem reports are saved to your Desktop and go nowhere unless you
   send them.
 
 **Why do some virus scanners flag it?** The app is new, unsigned, and does things scanners are wary of: it asks for
@@ -202,7 +251,7 @@ The basic app changes nothing in Windows. The proxy backs up the Bluetooth drive
 every exit, and can be removed with one command. See [Install](#install).
 
 ### Which AirPods are supported?
-Tested: AirPods Pro 3. Other AirPods models (AirPods Pro 2, AirPods 4) use the same broadcast and
+Tested: AirPods Pro 3, and AirPods Max 2 in part (setting up, battery, telling when they're worn). Other AirPods models (AirPods Pro 2, AirPods 4) use the same broadcast and
 protocol and should work, but are untested; please report your results.
 
 **AirPods Max and AirPods Max 2** get their own card: one battery, "On head" / "Off head" / "In Smart
@@ -223,6 +272,12 @@ its logs, settings, connection timings and a short system summary. Bluetooth add
 name and the PC name are replaced before anything is written. Attach it to a
 [GitHub issue](../../issues), or send it to whoever set PodPC up for you. Set `report_dir=` to a shared
 folder (OneDrive, for example) to have a copy land there too.
+
+## Keyboard and screen readers
+
+Everything on the card can be reached with **Tab**, pressed with **Enter** or **Space**, and closed with **Esc**. Opening
+PodPC from the Start menu shows the card. Buttons and switches are named for screen readers such as Narrator; that part is
+new, so please report anything that reads oddly.
 
 ## Command line
 
@@ -254,7 +309,8 @@ The log is `podpc.log`, in the same folder.
 - One Bluetooth adapter at a time for the proxy, and only a whole USB device, not one function of a
   composite device.
 - Some Bluetooth devices paired before the proxy was installed may need pairing again.
-- The proxy uses one AirPods pair, picked when the service is installed.
+- If two pairs are connected to the PC at the same time, only the one that connected first gets the proxy's extras.
+- Squeeze to mute mutes the microphone in Windows, so the call app may not show that you're muted.
 
 ## Uninstall
 

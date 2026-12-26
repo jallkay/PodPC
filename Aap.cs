@@ -19,6 +19,7 @@ sealed class AapLink
     public const string PipeName = "PodPCProxy";
     public event Action<byte[]> Frame;                 // one AAP payload (04 00 04 00 ...)
     public event Action<int, ulong, byte[]> Ble;       // rssi, address, Apple proximity record seen by the controller
+    public event Action<byte[]> Mic;                   // microphone messages, only while this client has asked for them ("mic 1")
     public event Action IncomingAcl;
     public event Action<string> Status;                // the raw status line
     public event Action<bool> ServiceUp;               // the pipe connected / dropped
@@ -27,6 +28,12 @@ sealed class AapLink
     public volatile bool Up;                           // pipe connected
     public volatile bool AapOpen;                      // the L2CAP channel to the AirPods is open
     public volatile int AclHandle = -1;
+    public volatile string Pod;                        // the pair the service speaks to now (12 hex digits; null: an older service)
+    public volatile bool PodUp;                        // ... and that pair is linked to this PC
+    volatile string want; bool rawOpen; readonly object podLock = new object();
+    readonly Queue<byte[]> held = new Queue<byte[]>(); // what a pair the app hasn't turned to yet has said
+    public string Want { get { return want; } }
+    public volatile string Bluetooth;                 // what the service says about the PC's adapter: ok, moving, down (null: it hasn't said)
     NamedPipeClientStream pipe; StreamWriter writer;
     readonly object wlock = new object();
     Thread thread; volatile bool stop;
@@ -61,7 +68,8 @@ sealed class AapLink
             catch (TimeoutException) { quietFails++; }
             catch (Exception ex) { if (quietFails++ < 3 && Log != null) Log("aap link: " + ex.Message); }
             bool was = Up;
-            Up = false; AapOpen = false; AclHandle = -1;
+            Up = false; AapOpen = false; AclHandle = -1; Bluetooth = null;
+            lock (podLock) { rawOpen = false; PodUp = false; Pod = null; held.Clear(); }
             lock (wlock) writer = null;
             try { if (pipe != null) pipe.Dispose(); } catch { }
             pipe = null;
@@ -70,13 +78,34 @@ sealed class AapLink
         }
     }
 
-    void Handle(string line)
+    // Only the pair the app has turned to is passed on: the app must never take one pair's battery for another's.
+    bool Ours { get { return Pod == null || want == null || Pod == want; } }
+    public void SetWant(string mac)
+    {
+        byte[][] late = null;
+        lock (podLock) { want = mac; AapOpen = rawOpen && Ours; if (Ours) { late = held.ToArray(); held.Clear(); } }
+        if (Status != null) Status("");
+        if (late != null && Frame != null) foreach (var f in late) Frame(f);
+    }
+
+    internal void Handle(string line)
     {
         int sp = line.IndexOf(' ');
         string kind = sp < 0 ? line : line.Substring(0, sp), rest = sp < 0 ? "" : line.Substring(sp + 1);
         try
         {
-            if (kind == "aap") { var b = Hex(rest); if (b != null && Frame != null) Frame(b); }
+            if (kind == "aap")
+            {
+                var b = Hex(rest); if (b == null) return;
+                lock (podLock) if (!Ours) { if (held.Count >= 200) held.Dequeue(); held.Enqueue(b); return; }
+                if (Frame != null) Frame(b);
+            }
+            else if (kind == "mic") { var b = Hex(rest); if (b != null && Mic != null) Mic(b); }
+            else if (kind == "pod")
+            {
+                lock (podLock) { Pod = rest.Trim(); held.Clear(); rawOpen = false; PodUp = false; AapOpen = false; AclHandle = -1; }
+                if (Status != null) Status(rest);
+            }
             else if (kind == "ble")
             {
                 var f = rest.Split(' ');
@@ -85,13 +114,16 @@ sealed class AapLink
             else if (kind == "acl-incoming") { if (IncomingAcl != null) IncomingAcl(); }
             else if (kind == "status")
             {
-                bool open = false; int h = -1;
+                bool open = false; int h = -1; string bt = null, pod = null;
                 foreach (var kv in rest.Split(' '))
                 {
                     if (kv.StartsWith("aap=")) open = kv == "aap=1";
                     else if (kv.StartsWith("handle=")) int.TryParse(kv.Substring(7), out h);
+                    else if (kv.StartsWith("bt=")) bt = kv.Substring(3);
+                    else if (kv.StartsWith("pod=")) pod = kv.Substring(4);
+                    else if (kv.StartsWith("err=")) break;      // free text from here on
                 }
-                AapOpen = open; AclHandle = h;
+                lock (podLock) { if (pod != Pod) held.Clear(); Pod = pod; rawOpen = open; PodUp = h >= 0; AapOpen = open && Ours; AclHandle = Ours ? h : -1; Bluetooth = bt; }
                 if (Status != null) Status(rest);
             }
             else if (kind == "log")
@@ -149,6 +181,7 @@ sealed class AapState
     public string AudioSourceMac; public int AudioSourceType = -1;   // 0 none, 1 call, 2 media
     public List<string> Connected = new List<string>();              // other hosts connected to the AirPods
     public Dictionary<string, string> HostKind = new Dictionary<string, string>();   // mac -> iPhone/iPad/Mac (from relayed messages)
+    public Dictionary<string, string> HostCalled = new Dictionary<string, string>(); // mac -> the name it introduces itself with
     public readonly Dictionary<int, int> Settings = new Dictionary<int, int>();      // control id -> value, as the AirPods last reported it
     public int Setting(int id) { int v; return Settings.TryGetValue(id, out v) ? v : -1; }
     public int Conversation = -1;                      // 1/2 you're speaking, 3 stopped, 8/9 normal
@@ -163,6 +196,14 @@ sealed class AapState
     public int InEarCount { get { return (Primary == 0 ? 1 : 0) + (Secondary == 0 ? 1 : 0); } }
 
     void Fire(string what) { if (Changed != null) try { Changed(what); } catch { } }
+
+    // Another pair: nothing the last one said applies.
+    public void Reset()
+    {
+        L = R = Case = -1; LChg = RChg = CaseChg = false; BatteryAt = EarAt = DateTime.MinValue; Primary = Secondary = -1;
+        ListeningMode = OwnsConnection = AudioSourceType = Conversation = -1; AudioSourceMac = null; Connected = new List<string>();
+        Settings.Clear(); Name = Model = Firmware = null; Irk = EncKey = null;
+    }
 
     public void Parse(byte[] p)
     {
@@ -208,6 +249,7 @@ sealed class AapState
                 if (text.Contains("iPad")) HostKind[sender] = "iPad";
                 else if (text.Contains("Mac")) HostKind[sender] = "Mac";
                 else if (text.Contains("iPhone")) HostKind[sender] = "iPhone";
+                string called = HostNames.From(p, 12, sender); if (called != null) HostCalled[sender] = called;
                 if (RelayFromHost != null)
                 {
                     if (text.Contains("SetOwnershipToFalse")) RelayFromHost(sender, true);

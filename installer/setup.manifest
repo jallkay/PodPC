@@ -2,7 +2,7 @@
 <!-- Without an explicit level, Windows' installer detection would elevate anything named "*setup*".
      The setup runs as the user and asks for admin only for the options that need it. -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.11.1.0" name="PodPC.Setup" type="win32"/>
+  <assemblyIdentity version="0.13.0.0" name="PodPC.Setup" type="win32"/>
   <description>PodPC setup</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>

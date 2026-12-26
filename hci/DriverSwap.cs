@@ -760,6 +760,7 @@ public static class DriverSwap
         var errors = new List<string>();
         BtAdapter ok;
 
+        if (Hurry) return HandBackAtShutdown(id, want);
         // 1. The exact original INF, if it is still in the driver store.
         string orig = OriginalInfPath(b.OriginalInf);
         if (orig != null)
@@ -768,6 +769,7 @@ public static class DriverSwap
             ok = TryStep("original INF " + b.OriginalInf, id, want, errors, delegate { return InstallFromInf(id, orig, false, null, section); });
             if (ok != null) return Restored(ok, b);
         }
+        if (Hurry) return HandBackAtShutdown(id, want);
         // 2. Windows' best-ranked driver for this hardware.
         ok = TryStep("best PnP driver", id, want, errors, delegate { return InstallBestDriver(id); });
         if (ok != null) return Restored(ok, b);
@@ -821,14 +823,102 @@ public static class DriverSwap
         return null;
     }
 
+    // Windows is shutting down: hand the adapter back and leave it at that.
+    public static volatile bool Hurry;
+    // The longest a shutdown ever waits for us. Whatever isn't done by then is repaired at the next start.
+    public const int ShutdownLimitMs = 20000;
+
+    // Once a shutdown has begun, Windows refuses driver installs (0xE0000223) but takes 76-96 s to say so. Removing
+    // the device and looking for it again needs no install: Windows puts its own driver back in 2-3 s.
+    static string HandBackAtShutdown(string id, string want)
+    {
+        string pnputil = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "pnputil.exe");
+        HciLog.Info("[restore] Windows is shutting down: removing the device and scanning, no driver install");
+        return HandBack(
+            delegate { ProcResult r = ProcRunner.Run(pnputil, "/remove-device \"" + id + "\"", 5000); return r.Ok ? null : r.Describe(); },
+            delegate { ProcResult r = ProcRunner.Run(pnputil, "/scan-devices", 4000); return r.Ok ? null : r.Describe(); },
+            delegate { return WaitForService(id, want, 4000) != null; });
+    }
+
+    // Never throws for an adapter that isn't back yet: the next start finds it on WinUSB and repairs it.
+    internal static string HandBack(Func<string> remove, Func<string> scan, Func<bool> back)
+    {
+        const string Later = "; it will be put right at the next start";
+        string e = remove();
+        if (e != null) return "Bluetooth adapter not handed back (" + e + ")" + Later;
+        e = scan();
+        if (back()) return "Bluetooth adapter handed back to Windows for the shutdown";
+        return "Bluetooth adapter removed but not started again yet" + (e == null ? "" : " (" + e + ")") + Later;
+    }
+
+    public static string ShutdownSelfTest()
+    {
+        var did = new List<string>();
+        Func<string> rm = delegate { did.Add("remove"); return null; }, rmBad = delegate { did.Add("remove"); return "busy"; };
+        Func<string> scan = delegate { did.Add("scan"); return null; }, scanBad = delegate { did.Add("scan"); return "timed out"; };
+        string s = HandBack(rm, scan, delegate { return true; });
+        if (!s.Contains("handed back to Windows") || string.Join(",", did) != "remove,scan") return "FAIL: normal shutdown (" + s + ")";
+        did.Clear();
+        s = HandBack(rmBad, scan, delegate { return true; });
+        if (!s.Contains("busy") || !s.Contains("next start") || string.Join(",", did) != "remove") return "FAIL: device in use (" + s + ")";
+        s = HandBack(rm, scanBad, delegate { return true; });
+        if (!s.Contains("handed back to Windows")) return "FAIL: slow scan, adapter back (" + s + ")";
+        s = HandBack(rm, scanBad, delegate { return false; });
+        if (!s.Contains("timed out") || !s.Contains("next start")) return "FAIL: adapter not back (" + s + ")";
+        // a wait gives up as soon as the shutdown starts, and only then
+        int polls = 0;
+        if (!WaitUnlessHurried(delegate { return ++polls == 3; }, 5000, delegate { return false; }) || polls != 3) return "FAIL: normal wait";
+        polls = 0;
+        if (WaitUnlessHurried(delegate { polls++; return false; }, 60000, delegate { return polls >= 2; }) || polls != 2) return "FAIL: wait went on during a shutdown";
+        if (WaitUnlessHurried(delegate { return false; }, 300, delegate { return false; })) return "FAIL: wait without end";
+        return "ok";
+    }
+
+    static bool WaitUnlessHurried(Func<bool> done, int ms, Func<bool> hurry)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!hurry())
+        {
+            if (done()) return true;
+            if (sw.ElapsedMilliseconds >= ms) return false;
+            Thread.Sleep(100);
+        }
+        return false;
+    }
+
+    static void WaitForStatus(System.ServiceProcess.ServiceController sc, System.ServiceProcess.ServiceControllerStatus want)
+    {
+        if (WaitUnlessHurried(delegate { sc.Refresh(); return sc.Status == want; }, 20000, delegate { return Hurry; })) return;
+        throw new InvalidOperationException(Hurry ? "Windows is shutting down" : "still " + sc.Status + " after 20 s");
+    }
+
+    // Waits until the adapter works and stays working, resetting it if it fails. False = it still doesn't work.
+    public static bool EnsureWorking(string id, string want, Func<bool> keepGoing)
+    {
+        var c = new AdapterCare();
+        c.Read = delegate { return ReadAdapter(id); };
+        c.Replug = delegate { string err; return UsbPort.Cycle(id, out err) ? null : err; };
+        c.Restart = delegate
+        {
+            string pnputil = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "pnputil.exe");
+            ProcResult r = ProcRunner.Run(pnputil, "/restart-device \"" + id + "\"", 20000);
+            return r.Ok ? null : r.Describe();
+        };
+        c.KeepGoing = keepGoing;
+        c.Log = delegate(string s) { HciLog.Info("[adapter] " + s); };
+        return c.Run(want);
+    }
+
     static string Restored(BtAdapter a, DriverBackup b)
     {
         try { CleanAndReplug(a.InstanceId, b.WantService, false); }
         catch (Exception e) { HciLog.Info("[restore] cleanup after restore: " + e.Message); }
+        bool works = Hurry || EnsureWorking(a.InstanceId, b.WantService, delegate { return !Hurry; });
         RefreshBluetoothService("adapter restored");
         string msg = "Restored native Bluetooth driver for " + a.FriendlyName + " (" + a.Service + ", " + a.Inf + ")";
         if (b.OriginalInf.Length > 0 && !a.Inf.Equals(b.OriginalInf, StringComparison.OrdinalIgnoreCase))
             msg += "; note: original INF was " + b.OriginalInf;
+        if (!works && !Hurry) msg += "; but the adapter isn't working yet";
         HciLog.Info("[restore] " + msg);
         return msg;
     }
@@ -874,6 +964,7 @@ public static class DriverSwap
     // restarted after every adapter change, along with the dependent services that were running.
     public static void RefreshBluetoothService(string why)
     {
+        if (Hurry) return;
         try
         {
             using (var sc = new System.ServiceProcess.ServiceController("bthserv"))
@@ -883,10 +974,10 @@ public static class DriverSwap
                 if (sc.Status != System.ServiceProcess.ServiceControllerStatus.Stopped)
                 {
                     sc.Stop();
-                    sc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20));
+                    WaitForStatus(sc, System.ServiceProcess.ServiceControllerStatus.Stopped);
                 }
                 sc.Start();
-                sc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(20));
+                WaitForStatus(sc, System.ServiceProcess.ServiceControllerStatus.Running);
                 foreach (string d in deps)
                     try { using (var dc = new System.ServiceProcess.ServiceController(d)) if (dc.Status == System.ServiceProcess.ServiceControllerStatus.Stopped) dc.Start(); }
                     catch (Exception e) { HciLog.Info("[bthserv] could not restart " + d + ": " + e.Message); }

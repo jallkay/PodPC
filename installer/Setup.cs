@@ -29,6 +29,7 @@ using System.IO;
 using System.Linq;
 using System.Management;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
@@ -42,11 +43,11 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("jallkay")]
 [assembly: AssemblyDescription("Open source: https://github.com/jallkay/PodPC")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("0.11.1.0")]
+[assembly: AssemblyVersion("0.13.0.0")]
 
 static class SetupInfo
 {
-    public const string Version = "0.11.1";
+    public const string Version = "0.13.0";
     public const string Product = "PodPC";
     public const string Publisher = "jallkay";
     public const string Url = "https://github.com/jallkay/PodPC";
@@ -113,6 +114,54 @@ static class Probe
         }
         catch { }
         return list;
+    }
+
+    // Paired controllers, keyboards and mice that use classic Bluetooth: Windows can forget one that's switched off
+    // when the hand-over service starts, so setup asks first.
+    [StructLayout(LayoutKind.Sequential)]
+    struct BT_SEARCH { public int dwSize, fReturnAuthenticated, fReturnRemembered, fReturnUnknown, fReturnConnected, fIssueInquiry; public byte cTimeoutMultiplier; public IntPtr hRadio; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct BT_DEVICE_INFO
+    {
+        public int dwSize; public ulong Address; public uint ulClassofDevice; public int fConnected, fRemembered, fAuthenticated;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 16)] public ushort[] times;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 248)] public string szName;
+    }
+    [DllImport("bthprops.cpl", SetLastError = true)] static extern IntPtr BluetoothFindFirstDevice(ref BT_SEARCH p, ref BT_DEVICE_INFO info);
+    [DllImport("bthprops.cpl", SetLastError = true)] static extern bool BluetoothFindNextDevice(IntPtr h, ref BT_DEVICE_INFO info);
+    [DllImport("bthprops.cpl", SetLastError = true)] static extern bool BluetoothFindDeviceClose(IntPtr h);
+    public static List<string> ClassicPeripherals()
+    {
+        var names = new List<string>();
+        try
+        {
+            var p = new BT_SEARCH { dwSize = Marshal.SizeOf(typeof(BT_SEARCH)), fReturnAuthenticated = 1 };
+            var info = new BT_DEVICE_INFO { dwSize = Marshal.SizeOf(typeof(BT_DEVICE_INFO)), times = new ushort[16] };
+            IntPtr h = BluetoothFindFirstDevice(ref p, ref info);
+            if (h == IntPtr.Zero) return names;
+            try
+            {
+                do
+                {
+                    if (((info.ulClassofDevice >> 8) & 0x1F) == 0x05) names.Add(string.IsNullOrEmpty(info.szName) ? "Bluetooth device" : info.szName);
+                    info = new BT_DEVICE_INFO { dwSize = Marshal.SizeOf(typeof(BT_DEVICE_INFO)), times = new ushort[16] };
+                } while (BluetoothFindNextDevice(h, ref info));
+            }
+            finally { BluetoothFindDeviceClose(h); }
+        }
+        catch { }
+        return names;
+    }
+
+    // Already said yes: an update doesn't ask again.
+    public static bool PeripheralsAllowed()
+    {
+        try
+        {
+            using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + SetupInfo.ServiceName))
+                return k != null && ((k.GetValue("ImagePath") as string) ?? "").IndexOf(" --allow-classic-hid", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+        catch { return false; }
     }
 
     // The USB Bluetooth radio, for the "is this tested?" note. Null when there is no USB radio.
@@ -288,13 +337,13 @@ static class AdminTasks
             if (Array.IndexOf(args, "--handsfree") >= 0)
             {
                 string sid = Arg(args, "--sid");
-                if (sid == null || mac == null || !Regex.IsMatch(sid, @"^S-1-5-21-[0-9-]+$")) { Log("hands-free needs --sid and --mac"); return 2; }
-                int r = HandsFree(sid, mac);
+                if (sid == null || !Regex.IsMatch(sid, @"^S-1-5-21-[0-9-]+$")) { Log("hands-free needs --sid"); return 2; }
+                int r = HandsFree(sid);
                 if (r != 0) return r;
             }
             if (Array.IndexOf(args, "--proxy") >= 0)
             {
-                int r = Proxy(mac);
+                int r = Proxy(mac, Array.IndexOf(args, "--allow-hid") >= 0);
                 if (r != 0) return r;
             }
             Log("done");
@@ -304,7 +353,8 @@ static class AdminTasks
         finally { if (log != null) log.Dispose(); }
     }
 
-    static int HandsFree(string sid, string mac)
+    // "active": hfp.exe looks up which pair PodPC is using at that moment, so the tasks work for every pair.
+    static int HandsFree(string sid)
     {
         string hfp = Path.Combine(SetupInfo.ProgramFilesDir, "hfp.exe");
         Run.Extract("hfp.exe", hfp);
@@ -317,7 +367,7 @@ static class AdminTasks
 "  <Principals><Principal id=\"Author\"><UserId>" + sid + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n" +
 "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>" +
 "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT1M</ExecutionTimeLimit><StartWhenAvailable>true</StartWhenAvailable></Settings>\r\n" +
-"  <Actions Context=\"Author\"><Exec><Command>\"" + hfp + "\"</Command><Arguments>" + state.ToLowerInvariant() + " " + mac + "</Arguments></Exec></Actions>\r\n" +
+"  <Actions Context=\"Author\"><Exec><Command>\"" + hfp + "\"</Command><Arguments>" + state.ToLowerInvariant() + " active</Arguments></Exec></Actions>\r\n" +
 "</Task>\r\n";
             string file = Path.Combine(SetupInfo.ProgramFilesDir, "task-" + state + ".xml");
             File.WriteAllText(file, xml, Encoding.Unicode);
@@ -342,7 +392,7 @@ static class AdminTasks
         return null;
     }
 
-    static int Proxy(string mac)
+    static int Proxy(string mac, bool allowHid)
     {
         if (FindUsbip() == null)
         {
@@ -363,10 +413,10 @@ static class AdminTasks
         string fresh = Path.Combine(SetupInfo.ProgramFilesDir, "PodPCProxy.setup.exe");
         Run.Extract("PodPCProxy.exe", fresh);
         string o2;
-        int rc = Run.Capture(fresh, "--install-service" + (mac != null ? " --mac " + mac : ""), out o2, 300000);
+        int rc = Run.Capture(fresh, "--install-service" + (mac != null ? " --mac " + mac : "") + (allowHid ? " --allow-classic-hid" : ""), out o2, 300000);
         Log("PodPCProxy --install-service -> " + rc + "\r\n" + o2.Trim());
         try { File.Delete(fresh); } catch { }
-        return rc == 0 ? 0 : 21;
+        return rc == 0 ? 0 : rc == 3 ? 22 : 21;
     }
 
     // Removes the AirPodsBar-era service, tasks and Program Files folder. The old service must go first:
@@ -494,7 +544,7 @@ class SetupForm : Form
         foreach (var p in pods) podsBox.Items.Add(p);
         if (pods.Count > 0)
         {
-            podsLabel.Text = pods.Count == 1 ? "Your AirPods:" : "Which AirPods? (" + pods.Count + " are paired)";
+            podsLabel.Text = pods.Count == 1 ? "Your AirPods:" : "Start with which AirPods? PodPC works with all " + pods.Count + ".";
             string used = Installer.CurrentMac();       // updating: start on the pair that's already in use
             int at = used == null ? -1 : pods.FindIndex(x => x.Mac == used);
             podsBox.SelectedIndex = Math.Max(0, at); podsBox.Visible = true; pairLink.Visible = false;
@@ -549,7 +599,21 @@ class SetupForm : Form
         if (busy || pods.Count == 0) return;
         var p = (PairedPods)podsBox.SelectedItem;
         if (p.IsMax) p.Colour = ((string)colourBox.SelectedItem).ToLowerInvariant().Replace("(product)", "").Replace(" ", "");
-        bool wantStartup = startup.Checked, wantMic = mic.Checked, wantProxy = proxy.Checked && proxy.Enabled;
+        bool wantStartup = startup.Checked, wantMic = mic.Checked, wantProxy = proxy.Checked && proxy.Enabled, allowHid = false;
+        if (wantProxy && !Probe.PeripheralsAllowed())
+        {
+            var hid = Probe.ClassicPeripherals();
+            if (hid.Count > 0)
+            {
+                var a = MessageBox.Show(this, "Also paired over Bluetooth: " + string.Join(", ", hid.Distinct()) + ".\r\n\r\n"
+                    + "Switch " + (hid.Count == 1 ? "it" : "them") + " on now, and leave " + (hid.Count == 1 ? "it" : "them") + " on until setup has finished. "
+                    + "If " + (hid.Count == 1 ? "it's" : "they're") + " off when the hand-over starts, Windows may forget the pairing, and you'd have to pair again.\r\n\r\n"
+                    + "Yes: go ahead with the hand-over.\r\nNo: install PodPC without it.",
+                    "PodPC setup", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
+                if (a == DialogResult.Cancel) return;
+                if (a == DialogResult.Yes) allowHid = true; else wantProxy = false;
+            }
+        }
         busy = true; install.Enabled = false; close.Enabled = false;
         foreach (Control c in Controls) if (c is CheckBox || c is ComboBox || c is LinkLabel) c.Enabled = false;
         UseWaitCursor = true;
@@ -566,7 +630,7 @@ class SetupForm : Form
                     Say(wantProxy ? "Setting up Mac-style hand-over. Your Bluetooth devices will reconnect in a few seconds\u2026" : "Setting up the microphone\u2026");
                     string sid;
                     using (var id = WindowsIdentity.GetCurrent()) sid = id.User.Value;
-                    string a = "--admin --mac " + p.Mac + " --sid " + sid + (wantMic ? " --handsfree" : "") + (wantProxy ? " --proxy" : "");
+                    string a = "--admin --mac " + p.Mac + " --sid " + sid + (wantMic ? " --handsfree" : "") + (wantProxy ? " --proxy" + (allowHid ? " --allow-hid" : "") : "");
                     int? rc = Run.Elevated(a);
                     if (oldInstall && (rc == null || rc == 40 || rc == 41))
                     {
@@ -604,6 +668,7 @@ class SetupForm : Form
             case 10: return "The microphone option couldn't be set up.";
             case 20: return "usbip-win2 couldn't be installed automatically. Install it from https://github.com/vadimgrn/usbip-win2/releases, then run setup again.";
             case 21: return "The hand-over service couldn't start. Your Bluetooth has been put back as it was. The details below will help if you report it on GitHub.";
+            case 22: return "The hand-over wasn't set up: a Bluetooth controller, keyboard or mouse is paired, and Windows may forget it if it's switched off when the hand-over starts. Switch it on, then run setup again and choose Yes when it asks. Nothing was changed.";
             case 40:
             case 41: return "The old AirPodsBar hand-over service couldn't be removed, so nothing else was changed. Your Bluetooth is as it was.";
             default: return "Something went wrong in the admin step (code " + rc + ").";
@@ -621,7 +686,9 @@ static class Installer
         Directory.CreateDirectory(SetupInfo.AppDir);
         Run.Extract("PodPC.exe", SetupInfo.AppExe);
         Run.Extract("hfp.exe", Path.Combine(SetupInfo.AppDir, "hfp.exe"));
-        if (p.Colour != null) SetSetting("colour", p.Colour);
+        // PodPC remembers which pair it was using, so the shortcuts don't name one; this sets where it starts.
+        if (CurrentMac() != p.Mac) { SetSetting("mac", p.Mac); SetSetting("model", p.Model); }
+        if (p.Colour != null) SetSetting("colour_for", p.Mac + "," + p.Colour);
         foreach (string doc in new[] { "README.md", "LICENSE", "THIRD-PARTY-NOTICES.md" })
             try { Run.Extract(doc, Path.Combine(SetupInfo.AppDir, doc)); } catch { }
 
@@ -629,12 +696,11 @@ static class Installer
         if (!string.Equals(Path.GetFullPath(self), Path.GetFullPath(SetupInfo.SetupCopy), StringComparison.OrdinalIgnoreCase))
             File.Copy(self, SetupInfo.SetupCopy, true);
 
-        string args = "--mac " + p.Mac + " --model " + p.Model;
-        Run.Shortcut(SetupInfo.StartMenuLink, SetupInfo.AppExe, args + " --show", SetupInfo.AppDir, "AirPods battery and iPhone/PC switching");
+        Run.Shortcut(SetupInfo.StartMenuLink, SetupInfo.AppExe, "--show", SetupInfo.AppDir, "AirPods battery and iPhone/PC switching");
         try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "AirPods AutoSwitch.lnk")); } catch { }
         try { File.Delete(SetupInfo.OldStartupLink); } catch { }
         try { File.Delete(Path.Combine(SetupInfo.AppDir, "AirPodsBar.exe")); } catch { }
-        if (startup) Run.Shortcut(SetupInfo.StartupLink, SetupInfo.AppExe, args, SetupInfo.AppDir, "AirPods battery popup and iPhone/PC auto-switching");
+        if (startup) Run.Shortcut(SetupInfo.StartupLink, SetupInfo.AppExe, "", SetupInfo.AppDir, "AirPods battery popup and iPhone/PC auto-switching");
         else try { File.Delete(SetupInfo.StartupLink); } catch { }
 
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(SetupInfo.UninstallKey))
@@ -677,9 +743,9 @@ static class Installer
         File.WriteAllLines(f, lines);
     }
 
-    // PodPCSetup --install --mac 001122334455 [--model 2027] [--colour red] [--no-startup] [--mic] [--handover] [--no-launch]
-    // No window. Without --mac it uses the only paired AirPods, or the ones the installed app uses. Exit code 0 = everything installed;
-    // 3 = no (single) pair found; 4 = permission declined; otherwise the admin step's code. With 4 or above the basic
+    // PodPCSetup --install --mac 001122334455 [--model 2027] [--colour red] [--no-startup] [--mic] [--handover [--allow-hid]] [--no-launch]
+    // No window. Without --mac it starts with the pair the installed app uses, or the first paired AirPods. Exit code 0 = everything
+    // installed; 3 = no AirPods found; 4 = permission declined; 22 = a Bluetooth controller or keyboard is paired and --allow-hid wasn't given; otherwise the admin step's code. With 4 or above the basic
     // app is still installed, except when upgrading from AirPodsBar: then nothing changes.
     public static int InstallQuiet(string[] args)
     {
@@ -688,7 +754,7 @@ static class Installer
         var paired = Probe.FindAirPods();
         string mac = (arg("--mac") ?? "").Replace(":", "").Replace("-", "").ToUpperInvariant();
         if (mac == "" && paired.Count != 1) mac = CurrentMac() ?? "";
-        PairedPods p = mac == "" ? (paired.Count == 1 ? paired[0] : null) : paired.FirstOrDefault(x => x.Mac == mac);
+        PairedPods p = mac == "" ? paired.FirstOrDefault() : paired.FirstOrDefault(x => x.Mac == mac);
         if (p == null)
         {
             if (!Regex.IsMatch(mac, "^[0-9A-F]{12}$")) return 3;
@@ -705,7 +771,7 @@ static class Installer
         {
             string admin = "--admin --mac " + p.Mac;
             if (has("--mic")) admin += " --handsfree --sid " + WindowsIdentity.GetCurrent().User.Value;
-            if (has("--handover")) admin += " --proxy";
+            if (has("--handover")) admin += " --proxy" + (has("--allow-hid") ? " --allow-hid" : "");
             int? rc = Run.Elevated(admin);
             result = rc ?? 4;
             if (old && (rc == null || rc == 40 || rc == 41)) return result;     // nothing changed
@@ -717,7 +783,7 @@ static class Installer
 
     public static void Launch(PairedPods p)
     {
-        Process.Start(new ProcessStartInfo(SetupInfo.AppExe, "--mac " + p.Mac + " --model " + p.Model + " --show") { WorkingDirectory = SetupInfo.AppDir, UseShellExecute = false });
+        Process.Start(new ProcessStartInfo(SetupInfo.AppExe, "--show") { WorkingDirectory = SetupInfo.AppDir, UseShellExecute = false });
     }
 
     public static int Uninstall(bool quiet)

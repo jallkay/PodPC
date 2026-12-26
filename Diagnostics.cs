@@ -28,7 +28,7 @@ using System.Windows.Threading;
 [assembly: System.Reflection.AssemblyCompany("jallkay")]
 [assembly: System.Reflection.AssemblyDescription("AirPods switching between iPhone and Windows. Open source: https://github.com/jallkay/PodPC")]
 [assembly: System.Reflection.AssemblyCopyright("MIT License")]
-[assembly: System.Reflection.AssemblyVersion("0.11.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.13.0.0")]
 
 partial class App
 {
@@ -38,7 +38,8 @@ partial class App
     // AirPods Max send the same advert as AirPods, but with one battery (the other nibble reads "unknown")
     // and no charging case. This folds that into the two-bud state the rest of the app understands:
     // both "buds" carry the one battery, both are "in ear" while the headphones are worn.
-    void NormaliseOverEar(PodState s)
+    void NormaliseOverEar(PodState s) { FoldOverEar(s, wornBit, smartCaseBit); }
+    static void FoldOverEar(PodState s, string wornBit, string smartCaseBit)
     {
         byte[] b = s.Bytes;
         int batt = Math.Max(s.L, s.R);
@@ -99,9 +100,9 @@ partial class App
         if (!OverEar && form != "buds" && OverEarModelNumbers.Contains(mn.Trim().ToUpperInvariant()))
         {
             OverEar = true;
-            if (devName == "AirPods") devName = "AirPods Max";
+            form = "overear"; var cur = Current; if (cur != null) cur.Form = form; NameCurrent();
             Log("model number " + mn + " is over-ear headphones: switching to the AirPods Max card");
-            popup.SetOverEar(true, colour); popup.CanTeach = true;
+            popup.SetOverEar(true, Current != null ? ColourOf(Current) : colour); popup.CanTeach = true;
             RenderPopup(); RefreshTray();
         }
     }
@@ -210,7 +211,7 @@ partial class App
         try { File.WriteAllText(Path.Combine(dir, "metrics.txt"), MetricsText()); } catch { }
         string desk = folder ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         string zip = Path.Combine(desk, "PodPC-report-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".zip");
-        var red = new Redactor(mac, selfMac);
+        var red = new Redactor(mac, selfMac, pairs.SelectMany(p => new[] { p.Name, p.WinName }).Concat(hosts.Values.SelectMany(h => new[] { h.Name, h.Called })));
         using (var fs = File.Create(zip))
         using (var za = new ZipArchive(fs, ZipArchiveMode.Create))
         {
@@ -269,6 +270,7 @@ partial class App
         sb.AppendLine("PC: " + DefaultHandoffName());
         sb.AppendLine("AirPods: model " + model.ToString("X4") + " \"" + devName + "\"" + (OverEar ? ", over-ear" : "") + ", colour " + (colour == "" ? "(not set)" : colour)
             + ", connected " + wasConnected + ", proxy " + (AapFresh ? "open" : "not running"));
+        if (pairs.Count > 1) sb.AppendLine("  other pairs: " + string.Join(", ", pairs.Where(p => p.Mac != mac).Select(p => p.Model.ToString("X4") + (p.Paired ? "" : " (not paired)") + (p.Irk != null ? "" : " (no key yet)"))));
         if (aap.Model != null) sb.AppendLine("  reports model number " + aap.Model + ", firmware " + aap.Firmware);
         try
         {
@@ -298,8 +300,10 @@ partial class App
         // not \b: in device IDs the address is glued to "_C00000000" and "&", and both must still match
         static readonly Regex Colon = new Regex(@"(?<![0-9A-Fa-f:])[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f:])");
         static readonly Regex Plain = new Regex(@"(?<![0-9A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Fa-f])");
-        public Redactor(string podsMac, string selfMac)
+        readonly string[] names;            // what you call your AirPods and devices, and what Windows calls them
+        public Redactor(string podsMac, string selfMac, IEnumerable<string> own)
         {
+            names = own.Where(n => !string.IsNullOrEmpty(n) && n.Length > 2 && !n.StartsWith("AirPods", StringComparison.OrdinalIgnoreCase)).Distinct().OrderByDescending(n => n.Length).ToArray();
             pods = Norm(podsMac); self = Norm(selfMac);
         }
         static string Norm(string m) { return string.IsNullOrEmpty(m) ? "" : m.Replace(":", "").Replace("-", "").ToUpperInvariant(); }
@@ -318,6 +322,7 @@ partial class App
             if (string.IsNullOrEmpty(text)) return text;
             text = Colon.Replace(text, m => Label(m.Value));
             text = Plain.Replace(text, m => Label(m.Value));
+            foreach (string n in names) text = Regex.Replace(text, Regex.Escape(n), "<name>", RegexOptions.IgnoreCase);
             foreach (var pair in new[] { new[] { Environment.UserName, "<user>" }, new[] { Environment.MachineName, "<pc>" } })
                 if (!string.IsNullOrEmpty(pair[0]) && pair[0].Length > 2)
                     text = Regex.Replace(text, Regex.Escape(pair[0]), pair[1], RegexOptions.IgnoreCase);

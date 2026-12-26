@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PodPC – AirPods automatic switching, battery and noise control for Windows</title>
-<meta name="description" content="Free, open-source Windows 11 app that switches AirPods automatically between your iPhone and PC, shows AirPods battery for each bud and the case, and adds noise control and the iPhone's “Moved to Mac” banner. No Test Mode or BIOS changes.">
+<title>PodPC: free AirPods app for Windows. Automatic iPhone and PC switching</title>
+<meta name="description" content="Press play on your Windows PC and your AirPods move over from your iPhone. Battery, noise control and ear detection too. Free and open source.">
 <link rel="canonical" href="https://jallkay.github.io/PodPC/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="PodPC – AirPods automatic switching for Windows">
@@ -33,7 +33,7 @@
   "@type": "FAQPage",
   "mainEntity": [
     { "@type": "Question", "name": "Can AirPods automatically switch between an iPhone and a Windows PC?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Not by themselves: Apple's automatic switching only covers Apple devices on the same Apple ID. PodPC adds it on Windows: it moves the AirPods to the PC when the PC starts playing while you wear them, and hands them back to the iPhone after silence." } },
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes, with an app. Apple's own automatic switching only covers Apple devices, and PodPC (free) adds it on Windows: it moves the AirPods to the PC when the PC starts playing while you wear them, and hands them back to the iPhone after silence." } },
     { "@type": "Question", "name": "Why do my AirPods keep connecting to my laptop instead of my iPhone?",
       "acceptedAnswer": { "@type": "Answer", "text": "Windows reconnects to paired audio devices whenever it can. PodPC hands the AirPods back to the iPhone when the PC stays silent, and never takes them while the iPhone is on a call." } },
     { "@type": "Question", "name": "How do I see AirPods battery on Windows 11?",
@@ -67,12 +67,18 @@
   code { font: 14px ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--card); border:1px solid var(--line); border-radius:6px; padding: 1px 5px; }
   a { color: var(--accent); }
   footer { margin-top: 64px; color: var(--fg2); font-size: 14px; }
+  nav { font-size:15px; margin-bottom:36px; } nav a { text-decoration:none; }
+  .answer { background: var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 22px; margin: 0 0 28px; }
+  .answer p { margin:6px 0; }
+  .guides { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:12px; padding:0; list-style:none; }
+  .guides li { margin:0; } .guides a { display:block; height:100%; box-sizing:border-box; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px 18px; text-decoration:none; }
+  .wide { overflow-x:auto; }
 </style>
 </head>
 <body>
 <main>
-  <h1>AirPods automatic switching for Windows.</h1>
-  <p class="lead">PodPC makes AirPods work with a Windows PC the way they work with a Mac. They move between your iPhone and your PC on their own. You see battery for each bud and the case, switch noise control, and your iPhone says “Moved to Mac”. Free and open source, with no Test Mode or BIOS changes.</p>
+  <h1>Press play on your PC. Your AirPods follow.</h1>
+  <p class="lead">PodPC is a free app that makes AirPods work with Windows the way they do with a Mac. They move between your iPhone and your PC by themselves, and you see the battery as soon as you open the case.</p>
   <div class="btns">
     <a class="btn" href="https://github.com/jallkay/PodPC/releases/latest">Download for Windows</a>
     <a class="btn alt" href="https://github.com/jallkay/PodPC">View on GitHub</a>
@@ -83,37 +89,51 @@
     <img src="images/popup-dark.png" alt="PodPC dark popup: left AirPod in ear, Use on this PC">
   </div>
 
-  <h2>What it does</h2>
+  <h2>What it sorts out</h2>
   <ul>
-    <li><b>Automatic iPhone ⇄ PC switching:</b> the PC takes the AirPods when it starts playing and you're wearing them. They go back when you use your iPhone or the PC goes quiet, and it never interrupts a call on your iPhone.</li>
-    <li><b>AirPods battery on Windows:</b> left, right and case, charging, and lid, in an Apple-style “Liquid Glass” popup. It appears when you open the case or take a bud out.</li>
-    <li><b>Ear detection:</b> pauses when you take an AirPod out and resumes when you put it back.</li>
-    <li><b>Noise control:</b> Noise Cancellation, Transparency, Adaptive or Off, on the card or with Ctrl+Alt+N.</li>
-    <li><b>Smart listening:</b> adapts to the noise around you, and turns the sound down while you talk.</li>
-    <li><b>“Moved to Mac” on your iPhone</b> when the PC takes the AirPods, with switching in a few seconds.</li>
-    <li><b>No surprises:</b> sound moves to the AirPods, nothing blasts out of the laptop speakers, and the mic only switches on for calls.</li>
+    <li><b>“I have to go into Bluetooth settings every time.”</b> Press play on the PC and they come over, usually in 2 to 5 seconds. Play something on your iPhone and they go back.</li>
+    <li><b>“My laptop keeps stealing them from my phone.”</b> PodPC hands them back when the PC goes quiet, and never takes them during a call on your iPhone.</li>
+    <li><b>“They sound awful on my PC.”</b> That's the microphone switching them to phone quality. PodPC only turns it on during calls.</li>
+    <li><b>“I can't see the battery.”</b> Open the case, and a card shows left, right and case.</li>
+    <li><b>“I can't change noise cancellation.”</b> There are buttons for it on the same card.</li>
+    <li><b>“It keeps playing when I take one out.”</b> Now it pauses, and carries on when you put it back.</li>
   </ul>
 
-  <h2>Basic app or full protocol</h2>
-  <table>
-    <tr><th></th><th class="c">Basic app</th><th class="c">With the AAP proxy</th></tr>
-    <tr><td>Automatic switching, battery popup, ear pause</td><td class="c">✓</td><td class="c">✓</td></tr>
-    <tr><td>1% battery, instant ear detection</td><td class="c"></td><td class="c">✓</td></tr>
-    <tr><td>Noise control and Smart listening</td><td class="c"></td><td class="c">✓</td></tr>
-    <tr><td>“Moved to Mac” banner, switching in 2–5 s</td><td class="c"></td><td class="c">✓</td></tr>
-    <tr><td>Admin rights</td><td class="c">no</td><td class="c">once, to install</td></tr>
-  </table>
-  <p>The proxy lets Windows talk Apple's accessory protocol (AAP) over your PC's own Bluetooth radio, using WinUSB, which is built into Windows, and the Microsoft-signed drivers from <a href="https://github.com/vadimgrn/usbip-win2">usbip-win2</a>. It backs up your Bluetooth driver first and restores it on every exit. <code>PodPCProxy.exe --uninstall-service</code> removes it.</p>
+  <h2>Two ways to install it</h2>
+  <div class="wide"><table>
+    <tr><th></th><th class="c">Basic</th><th class="c">With Mac-style hand-over</th></tr>
+    <tr><td>Automatic switching, battery card, pause when you take one out</td><td class="c">✓</td><td class="c">✓</td></tr>
+    <tr><td>Noise control buttons</td><td class="c"></td><td class="c">✓</td></tr>
+    <tr><td>Your iPhone says “Moved to Mac”</td><td class="c"></td><td class="c">✓</td></tr>
+    <tr><td>Exact battery, instant pause</td><td class="c"></td><td class="c">✓</td></tr>
+    <tr><td>Asks for administrator permission</td><td class="c">only for the microphone option</td><td class="c">once, to install</td></tr>
+  </table></div>
+  <p>The hand-over option runs your PC's Bluetooth through a small local service, using drivers signed by Microsoft. There's no Test Mode and nothing to change in the BIOS, and uninstalling puts everything back. <a href="https://github.com/jallkay/PodPC#how-it-works">How it works</a>, for the curious.</p>
+
+  <h2>Before you download</h2>
+  <ul>
+    <li><b>Windows will warn you.</b> The app isn't signed yet, so you'll see “unknown publisher”. All the code is public, and GitHub builds the download from it. <a href="https://github.com/jallkay/PodPC#how-do-i-know-the-download-is-safe">How to check it</a>.</li>
+    <li><b>It's new.</b> It's tested on one laptop so far, with AirPods Pro 3 and in part with AirPods Max 2. <a href="https://github.com/jallkay/PodPC/issues">Tell me how it goes</a> with yours.</li>
+  </ul>
+
+  <h2>Guides</h2>
+  <ul class="guides">
+    <li><a href="airpods-switch-between-iphone-and-windows.html">Switch AirPods between iPhone and Windows automatically</a></li>
+    <li><a href="airpods-keep-connecting-to-laptop.html">AirPods keep connecting to your laptop instead of your phone</a></li>
+    <li><a href="airpods-sound-bad-on-windows.html">AirPods sound bad on Windows 11</a></li>
+    <li><a href="airpods-battery-and-noise-control-windows.html">AirPods battery and noise control on Windows</a></li>
+    <li><a href="airpods-apps-for-windows.html">AirPods apps for Windows compared</a></li>
+  </ul>
 
   <h2>Questions</h2>
   <h3>Can AirPods automatically switch between an iPhone and a Windows PC?</h3>
-  <p>Not by themselves: Apple's automatic switching only covers Apple devices on the same Apple ID. PodPC adds it on Windows.</p>
+  <p>Yes, with an app. Apple's own automatic switching only covers Apple devices, and PodPC adds it on Windows.</p>
   <h3>Why do my AirPods keep connecting to my laptop?</h3>
   <p>Windows reconnects to paired audio whenever it can. PodPC hands the AirPods back to your iPhone when the PC stays silent.</p>
   <h3>How do I see AirPods battery on Windows 11?</h3>
   <p>Install PodPC. Open the case or click the tray icon to see left, right and case battery.</p>
   <h3>Which AirPods work?</h3>
-  <p>It's tested with AirPods Pro 3 on Windows 11 with an Intel AX210 adapter. Other AirPods use the same protocol and should work: <a href="https://github.com/jallkay/PodPC/issues">tell us how it goes</a>.</p>
+  <p>It's tested with AirPods Pro 3, and in part with AirPods Max 2, on Windows 11 with an Intel AX210 adapter. Other AirPods use the same protocol and should work: <a href="https://github.com/jallkay/PodPC/issues">tell us how it goes</a>.</p>
 
   <footer>PodPC was called AirPodsBar until December 2026. · MIT licensed · <a href="https://github.com/jallkay/PodPC">Source on GitHub</a> · AirPods, iPhone and Mac are trademarks of Apple Inc.; this project is not affiliated with Apple.</footer>
 </main>

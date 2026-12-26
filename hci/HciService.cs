@@ -184,7 +184,7 @@ public sealed class AirPodsInfo
 public static class HciAirPods
 {
     const string AapUuid = "74EC2172-0BAD-4D01-8F77-997B2BE0722A";
-    static readonly int[] KnownPids = { 0x2002, 0x200F, 0x2013, 0x2019, 0x201B, 0x2036, 0x2030, 0x200E, 0x2014, 0x2024, 0x2027, 0x200A, 0x201F };
+    static readonly int[] KnownPids = { 0x2002, 0x200F, 0x2013, 0x2019, 0x201B, 0x2036, 0x2030, 0x200E, 0x2014, 0x2024, 0x2027, 0x200A, 0x201F, 0x202D };
 
     [StructLayout(LayoutKind.Sequential)]
     struct BT_SEARCH { public int dwSize, fReturnAuthenticated, fReturnRemembered, fReturnUnknown, fReturnConnected, fIssueInquiry; public byte cTimeoutMultiplier; public IntPtr hRadio; }
@@ -309,6 +309,31 @@ public static class HciAirPods
                     .Select((c, i) => new { c, i }).OrderByDescending(x => x.c.Rank).ThenBy(x => x.i).Select(x => x.c).ToList();
     }
 
+    // Paired controllers, keyboards and mice that use classic Bluetooth. The link keys only SYSTEM can read also tell
+    // (Pairings.AtRisk); this is for setup, which runs as you or as an administrator.
+    public static List<string> PairedPeripherals()
+    {
+        var names = new List<string>();
+        try
+        {
+            var p = new BT_SEARCH(); p.dwSize = Marshal.SizeOf(typeof(BT_SEARCH)); p.fReturnAuthenticated = 1;
+            var info = new BT_DEVICE_INFO(); info.dwSize = Marshal.SizeOf(typeof(BT_DEVICE_INFO));
+            IntPtr h = BluetoothFindFirstDevice(ref p, ref info);
+            if (h == IntPtr.Zero) return names;
+            try
+            {
+                do
+                {
+                    if (((info.ulClassofDevice >> 8) & 0x1F) == 0x05) names.Add(string.IsNullOrEmpty(info.szName) ? "a Bluetooth device" : info.szName);
+                    info = new BT_DEVICE_INFO(); info.dwSize = Marshal.SizeOf(typeof(BT_DEVICE_INFO));
+                } while (BluetoothFindNextDevice(h, ref info));
+            }
+            finally { BluetoothFindDeviceClose(h); }
+        }
+        catch { }
+        return names;
+    }
+
     public static string NormalizeMac(string mac)
     {
         if (mac == null) return null;
@@ -325,8 +350,11 @@ public static class HciAirPods
         {
             ulong want = ulong.Parse(NormalizeMac(mac), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
             AirPodsInfo m = all.FirstOrDefault(a => a.Address == want);
-            if (m == null) throw new InvalidOperationException("AirPods " + mac + " are not paired with this PC (or Bluetooth is off)");
-            return m;
+            if (m != null) return m;
+            if (all.Count == 0) throw new InvalidOperationException("AirPods " + mac + " are not paired with this PC (or Bluetooth is off)");
+            // The pair chosen at setup is gone, but another one is here. Which one is followed changes as they connect anyway.
+            note = "the AirPods chosen at setup aren't paired any more; starting with " + all[0].Mac;
+            return all[0];
         }
         if (all.Count == 0) throw new InvalidOperationException("No paired AirPods found in Windows Bluetooth");
         AirPodsInfo best = all[0];
@@ -356,6 +384,9 @@ public sealed class HciPipeServer : IHciSink
     object mitmLock;
     TxWaker waker;
     volatile bool attached;
+    volatile string bluetooth = "ok";
+    ulong picked;                       // the app's choice, for a proxy that isn't up yet
+    volatile HciPipeClient micOwner;    // the one client that has asked for the microphone
     readonly object cacheGate = new object();
     readonly SortedDictionary<int, string> settings = new SortedDictionary<int, string>();
     int lastActive = -2;
@@ -412,7 +443,9 @@ public sealed class HciPipeServer : IHciSink
     // ---- proxy binding
     public void AttachProxy(IHciMitm m, object l, TxWaker w)
     {
-        lock (gate) { mitm = m; mitmLock = l; waker = w; }
+        ulong want;
+        lock (gate) { mitm = m; mitmLock = l; waker = w; want = picked; }
+        if (want != 0) lock (l) m.Prefer(want);
         statusKick.Set();
     }
 
@@ -424,16 +457,31 @@ public sealed class HciPipeServer : IHciSink
         statusKick.Set();
     }
 
+    // What the app tells the user: "ok", "moving" (being handed over, reset or handed back) or "down" (not working).
+    public void SetBluetooth(string s)
+    {
+        if (bluetooth == s) return;
+        bluetooth = s;
+        statusKick.Set();
+    }
+
     public void SetAttached(bool v)
     {
         attached = v;
+        if (v) bluetooth = "ok";
         statusKick.Set();
     }
 
     // ---- IHciSink (called under the MITM lock: enqueue only)
     public void AapFrame(byte[] aap)
     {
-        if (aap == null || IsPrivateFrame(aap)) return;
+        if (aap == null) return;
+        if (IsPrivateFrame(aap))
+        {
+            HciPipeClient o = micOwner;                     // the microphone goes to whoever switched it on, and nobody else
+            if (o != null && aap[4] == 0x58) o.Enqueue("mic " + HciHex.Encode(aap));
+            return;
+        }
         string line = "aap " + HciHex.Encode(aap);
         if (IsSetting(aap)) lock (cacheGate) settings[aap[6]] = line;
         Broadcast(line);
@@ -445,6 +493,15 @@ public sealed class HciPipeServer : IHciSink
     }
 
     public void IncomingAcl() { Broadcast("acl-incoming"); }
+
+    // Sent before anything from the new pair, so the app never mixes two pairs up.
+    public void PodChanged(ulong address)
+    {
+        micOwner = null;
+        lock (cacheGate) settings.Clear();
+        Broadcast("pod " + address.ToString("X12"));
+        statusKick.Set();
+    }
 
     public void StatusChanged() { statusKick.Set(); }
 
@@ -475,17 +532,18 @@ public sealed class HciPipeServer : IHciSink
         IHciMitm m; object l;
         lock (gate) { m = mitm; l = mitmLock; }
         if (m == null || l == null)
-            return "status aap=0 handle=-1 safe=0 rx=0 tx=0 scan=-1 disc=-1 err=" + Clean(err ?? "proxy not active");
-        bool aap, safe; int h, scan, disc; long rx, tx;
+            return "status aap=0 handle=-1 safe=0 rx=0 tx=0 scan=-1 disc=-1 bt=" + bluetooth + " err=" + Clean(err ?? "proxy not active");
+        bool aap, safe; int h, scan, disc; long rx, tx; ulong pod;
         lock (l)
         {
+            pod = m.Target;
             aap = m.IsAapOpen; h = m.AclHandle; safe = m.IsSafeMode; rx = m.PacketsRx; tx = m.PacketsTx;
             scan = m.LeScanEnabled; disc = m.LastDisconnectReason;
         }
         string e = err ?? (attached ? null : "proxy starting");
         return "status aap=" + (aap ? 1 : 0) + " handle=" + h + " safe=" + (safe ? 1 : 0)
             + " rx=" + rx.ToString(CultureInfo.InvariantCulture) + " tx=" + tx.ToString(CultureInfo.InvariantCulture)
-            + " scan=" + scan + " disc=" + disc + " err=" + Clean(e);
+            + " scan=" + scan + " disc=" + disc + " bt=" + bluetooth + " pod=" + pod.ToString("X12") + " err=" + Clean(e);
     }
 
     int ActiveHandle()
@@ -515,6 +573,30 @@ public sealed class HciPipeServer : IHciSink
     internal void Remove(HciPipeClient c)
     {
         lock (gate) clients.Remove(c);
+        if (micOwner == c) ThreadPool.QueueUserWorkItem(delegate { SetMic(c, false); });      // gone without saying so: off
+    }
+
+    static readonly byte[] MicOn = { 4, 0, 4, 0, 0x58, 0, 0, 0, 9, 0, 0, 1, 0x82, 0, 0, 0, 4, 0x96, 0 }, MicOff = { 4, 0, 4, 0, 0x58, 0, 0, 0, 2, 0, 3, 1 };
+
+    // One client at a time, and only a program of the person at the screen: not another signed-in user, not a remote session.
+    string SetMic(HciPipeClient c, bool on)
+    {
+        IHciMitm m; object l; TxWaker w;
+        lock (gate)
+        {
+            m = mitm; l = mitmLock; w = waker;
+            if (on && micOwner != null && micOwner != c) return "mic: in use by another program";
+            if (!on && micOwner != c) return null;
+            if (on && !c.AtTheScreen) return "mic: only for the person at the screen";
+            if (on && (m == null || l == null)) return "proxy not active";
+            micOwner = on ? c : null;
+        }
+        HciLog.Info("[pipe] AirPods microphone " + (on ? "ON" : "off") + " (client " + c.Id + ")");
+        if (m == null || l == null) return null;
+        string err; lock (l) err = m.QueueAapPayload(on ? MicOn : MicOff);
+        if (err != null && on) { micOwner = null; return err; }
+        w.Notify();
+        return null;
     }
 
     void StatusLoop()
@@ -526,6 +608,7 @@ public sealed class HciPipeServer : IHciSink
             {
                 if (WaitHandle.WaitAny(waits) == 1) break;
                 int act = ActiveHandle();
+                if (act < 0) micOwner = null;             // the AirPods left: it has to be asked for again
                 if (act != lastActive) { lock (cacheGate) settings.Clear(); lastActive = act; }
                 Broadcast(BuildStatus(null));
             }
@@ -623,6 +706,38 @@ public sealed class HciPipeServer : IHciSink
             case "ping":
                 c.Enqueue(BuildStatus(null));
                 return;
+            case "target":          // the pair the user picked in the app
+                {
+                    ulong a;
+                    if (arg.Length != 12 || !ulong.TryParse(arg, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out a)) { c.Enqueue(BuildStatus("target: expected 12 hex digits")); return; }
+                    List<ulong> all = HciAirPods.FindAll().Select(x => x.Address).ToList();     // paired since the service started, too
+                    bool known = all.Contains(a);
+                    if (m != null && l != null) lock (l) { m.SetPods(all); known = m.Prefer(a); }
+                    else if (all.Count == 0) known = true;         // the adapter is on the move: checked when the proxy is up
+                    if (!known) { c.Enqueue(BuildStatus("target: not a pair of AirPods Windows knows")); return; }
+                    lock (gate) picked = a;
+                    statusKick.Set();
+                    return;
+                }
+            case "mic":             // the microphone over Apple's channel, on or off
+                {
+                    if (arg != "0" && arg != "1") { c.Enqueue(BuildStatus("mic: expected 0 or 1")); return; }
+                    string e = SetMic(c, arg == "1");
+                    if (e != null) c.Enqueue(BuildStatus(e));
+                    return;
+                }
+            case "pairing":         // new AirPods are being set up
+                {
+                    int sec; if (!int.TryParse(arg, NumberStyles.None, CultureInfo.InvariantCulture, out sec) || sec > 120) { c.Enqueue(BuildStatus("pairing: expected 0..120 seconds")); return; }
+                    if (m != null && l != null) lock (l) m.Pairing(sec);
+                    return;
+                }
+            case "pods":            // the app noticed that a pair was added or removed
+                {
+                    List<ulong> all = HciAirPods.FindAll().Select(x => x.Address).ToList();
+                    if (all.Count > 0 && m != null && l != null) lock (l) m.SetPods(all);
+                    return;
+                }
             case "quit-client":
                 c.Close("client quit");
                 return;
@@ -650,6 +765,13 @@ public sealed class HciPipeClient
     public readonly int Id;
 
     public HciPipeClient(HciPipeServer s, NamedPipeServerStream st, int id) { server = s; stream = st; Id = id; }
+
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetNamedPipeClientSessionId(SafePipeHandle h, out uint session);
+    [DllImport("kernel32.dll")] static extern uint WTSGetActiveConsoleSessionId();
+    internal bool AtTheScreen
+    {
+        get { try { uint s; return GetNamedPipeClientSessionId(stream.SafePipeHandle, out s) && s != 0 && s == WTSGetActiveConsoleSessionId(); } catch { return false; } }
+    }
 
     public void Start()
     {
@@ -806,6 +928,7 @@ public static class HciProgram
                 case "--run-console": return CmdRunConsole(auto, mac);
                 case "--service": HciLog.ToConsole = false; return HciScm.Run(mac);
                 case "--install-service": return HciServiceSetup.Install(mac);
+                case "--allow-classic-hid": return HciServiceSetup.AllowClassicHid();
                 case "--uninstall-service": return HciServiceSetup.Uninstall();
                 case "--help": case "-h": case "/?": Usage(); return 0;
                 default: Console.Error.WriteLine("Unknown argument: " + args[0]); Usage(); return 2;
@@ -820,6 +943,7 @@ public static class HciProgram
             "PodPCProxy - AirPods AAP proxy for the PC's own Bluetooth radio (inbox WinUSB + usbip-win2;\n" +
             "no test signing, no BIOS changes, Secure Boot stays on).\n\n" +
             "  PodPCProxy --status                          read-only report\n" +
+            "  PodPCProxy --allow-classic-hid               start even though a Bluetooth controller or keyboard is paired (Admin)\n" +
             "  PodPCProxy --selftest                        in-memory self-tests\n" +
             "  PodPCProxy --restore-bluetooth [--force]     put the Bluetooth adapter back on its own driver (Admin)\n" +
             "  PodPCProxy --repair-bluetooth                remove WinUSB leftovers from the adapter and re-plug it (Admin)\n" +
@@ -861,7 +985,7 @@ public static class HciProgram
         {
             if (cleanupDone) return cleanupOk;
             RequestStop(why);
-            if (pipe != null) { try { pipe.DetachProxy(); } catch { } }
+            if (pipe != null) { try { pipe.SetBluetooth("moving"); pipe.DetachProxy(); } catch { } }
             WinUsbHost u = currentUsb;
             currentUsb = null;
             if (u != null)
@@ -958,9 +1082,10 @@ public static class HciProgram
         if (a == null) { Console.Error.WriteLine("ERROR: " + why); return 1; }
         if (a.IsWinUsb || a.HasNoDriver) { Console.Error.WriteLine("ERROR: the adapter isn't on its own driver; run --restore-bluetooth"); return 1; }
         string m = DriverSwap.CleanAndReplug(a.InstanceId, a.Service, true);
+        bool works = DriverSwap.EnsureWorking(a.InstanceId, a.Service, delegate { return true; });
         HciLog.Flush(2000);
-        Console.WriteLine("OK: " + m);
-        return 0;
+        Console.WriteLine((works ? "OK: " : "NOT WORKING: ") + m);
+        return works ? 0 : 1;
     }
 
     static int CmdRunConsole(bool autoTakeover, string mac)
@@ -1026,8 +1151,10 @@ public static class HciProgram
             if (b != null)
             {
                 BtAdapter cur = DriverSwap.ReadAdapter(b.InstanceId);
-                if (cur != null && !DriverSwap.IsNative(cur, b.WantService))
+                // Its own driver failed, or you switched it off: that's for the loop below (or for you), not a re-install.
+                if (cur != null && !DriverSwap.IsNative(cur, b.WantService) && !AdapterCare.Broken(cur) && !AdapterCare.SwitchedOff(cur))
                 {
+                    pipe.SetBluetooth("moving");
                     HciLog.Info("[service] adapter left on " + (cur.Service.Length == 0 ? "no driver" : cur.Service) + " by an unclean stop; restoring");
                     try { HciLog.Info("[service] " + DriverSwap.Restore(false)); }
                     catch (Exception e) { HciLog.Info("[service] restore failed: " + e.Message); WriteServiceError(e.Message); return 1; }
@@ -1035,9 +1162,32 @@ public static class HciProgram
             }
 
             lastWhy = null;
+            int rounds = 0; DateTime nextRound = DateTime.MinValue;
             while (running)
             {
                 string note;
+                BtAdapter now = DriverSwap.FindPhysicalAdapter(out why);
+                if (AdapterCare.Broken(now))
+                {
+                    if (DateTime.UtcNow >= nextRound)
+                    {
+                        pipe.SetBluetooth("moving");
+                        if (DriverSwap.EnsureWorking(now.InstanceId, now.Service, delegate { return running; }))
+                        {
+                            DriverSwap.RefreshBluetoothService("adapter reset");
+                            nextRound = DateTime.UtcNow + AdapterCare.Pause(1);   // one that keeps failing isn't reset non-stop
+                            continue;
+                        }
+                        if (!running) return 0;
+                        rounds++;
+                        nextRound = DateTime.UtcNow + AdapterCare.Pause(rounds);
+                        HciLog.Info("[adapter] next try in " + AdapterCare.Pause(rounds).TotalMinutes + " min");
+                    }
+                    pipe.SetBluetooth("down");
+                    SleepWhileRunning(3000);
+                    continue;
+                }
+                pipe.SetBluetooth("ok");
                 try { HciAirPods.Select(mac, out note); break; }
                 catch (Exception e)
                 {
@@ -1083,13 +1233,19 @@ public static class HciProgram
             HciLog.Info("[main] AirPods : " + airpods + (airpods.AapService ? "" : " (warning: no AAP Server SDP record)"));
             HciLog.Info("[main] usbip   : " + usbip + " " + uv + (lowLatency ? " (" + DriverSwap.LowLatencyArgs + ")" : ""));
 
+            List<ulong> allPods = HciAirPods.FindAll().Select(x => x.Address).ToList();     // now: once the adapter moves, Windows shows none
             if (!adapter.IsWinUsb)
             {
                 if (!autoTakeover)
                     throw new InvalidOperationException("The adapter is on '" + adapter.Service + "', not WinUSB. Pass --auto-takeover to switch it (nothing was changed).");
                 lock (cleanupGate) { armed = true; armedInstanceId = adapter.InstanceId; }
                 if (!running) throw new InvalidOperationException("stopped before takeover");
+                if (pipe != null) pipe.SetBluetooth("moving");
                 HciLog.Info("[main] binding the adapter to inbox winusb.inf ...");
+                foreach (AirPodsInfo other in HciAirPods.FindAll())
+                    if (other.Connected && other.Address != airpods.Address)
+                        try { HciLog.Info("[driver] other AirPods' audio disconnect: " + BtAudio.Disconnect(other.Address)); }
+                        catch (Exception e) { HciLog.Info("[driver] other AirPods' audio disconnect skipped: " + e.Message); }
                 DriverSwap.TakeOver(adapter, airpods.Address);
                 Thread.Sleep(800);
                 adapter = DriverSwap.ReadAdapter(adapter.InstanceId) ?? adapter;
@@ -1101,6 +1257,9 @@ public static class HciProgram
             }
 
             var mitm = new L2capMitm(airpods.Address, pipe);
+            mitm.SetPods(allPods);
+            if (allPods.Count > 1) HciLog.Info("[main] " + allPods.Count + " pairs of AirPods are paired: following whichever connects");
+            mitm.ProtectAtStart(Pairings.AtRisk().Select(d => Convert.ToUInt64(d.Address, 16)));
             mitm.ClaimOnOpen = false;            // the app claims the AirPods over the pipe when the user switches
             mitm.SdpRewrite = SdpDid.Rewrite;    // Apple Device ID on the AirPods link only (no BTHPORT registry change)
             pipe.AttachProxy(mitm, mitmLock, waker);
@@ -1119,7 +1278,7 @@ public static class HciProgram
         if (!restored) { WriteServiceError("Bluetooth restore could not be verified"); return 1; }
         DriverSwap.ClearStrikes();
         WriteServiceError(null);
-        HciLog.Info("[main] stopped cleanly; Bluetooth is on its native driver");
+        HciLog.Info(DriverSwap.Hurry ? "[main] stopped for the shutdown" : "[main] stopped cleanly; Bluetooth is on its native driver");
         return 0;
     }
 
@@ -1374,6 +1533,9 @@ public static class HciProgram
         return string.Join(", ", new[]
         {
             Run("DriverSwap", DriverSwap.SelfTest),
+            Run("AdapterCare", AdapterCare.SelfTest),
+            Run("Shutdown", DriverSwap.ShutdownSelfTest),
+            Run("ServiceCommand", HciServiceSetup.SelfTest),
             Run("Pipe", PipeSelfTest),
             Run("SdpDid", SdpDid.SelfTest),
             Run("Pairings", Pairings.SelfTest),
@@ -1398,7 +1560,17 @@ public static class HciProgram
         if (HciPipeServer.Clean("a\r\nb") != "a  b" || HciPipeServer.Clean(null) != "-") return "FAIL: clean";
         var s = new HciPipeServer();
         string st = s.BuildStatus(null);
-        if (st != "status aap=0 handle=-1 safe=0 rx=0 tx=0 scan=-1 disc=-1 err=proxy not active") return "FAIL: status line '" + st + "'";
+        if (st != "status aap=0 handle=-1 safe=0 rx=0 tx=0 scan=-1 disc=-1 bt=ok err=proxy not active") return "FAIL: status line '" + st + "'";
+        s.SetBluetooth("down");
+        if (!s.BuildStatus(null).Contains(" bt=down err=")) return "FAIL: adapter state not in the status line";
+        s.SetAttached(true);
+        if (!s.BuildStatus(null).Contains(" bt=ok err=")) return "FAIL: adapter state after attaching";
+        var mt = new L2capMitm(0xA1B2C3D4E5F6UL, s); mt.SetPods(new[] { 0x0C0000000003UL });
+        s.AttachProxy(mt, new object(), new TxWaker());
+        if (!s.BuildStatus(null).Contains(" bt=ok pod=A1B2C3D4E5F6 err=")) return "FAIL: which pair, in the status line: " + s.BuildStatus(null);
+        s.HandleLine(null, "target 0C0000000003");        // known since before the adapter moved, though Windows doesn't show it now
+        s.AapFrame(new byte[] { 4, 0, 4, 0, 0x58, 0, 1, 0 });        // nobody has asked: goes nowhere (and doesn't throw)
+        if (!s.BuildStatus(null).Contains(" pod=0C0000000003 err=")) return "FAIL: picking a pair: " + s.BuildStatus(null);
         return "ok";
     }
 }
@@ -1473,6 +1645,7 @@ static class HciScm
             case 5:    // SHUTDOWN
             case 15:   // PRESHUTDOWN
                 stopRequested = true;
+                if (control != 1) DriverSwap.Hurry = true;
                 HciProgram.RequestStop(control == 1 ? "service stop" : "system shutdown");
                 return 0;
             case 4:    // INTERROGATE
@@ -1493,8 +1666,15 @@ static class HciScm
         worker.Start();
         int checkpoint = 1, last = START_PENDING;
         var tick = Stopwatch.StartNew();
+        Stopwatch shutdown = null;
         while (!worker.Join(200))
         {
+            if (DriverSwap.Hurry && shutdown == null) shutdown = Stopwatch.StartNew();
+            if (shutdown != null && shutdown.ElapsedMilliseconds > DriverSwap.ShutdownLimitMs)
+            {
+                HciLog.Info("[service] not finished after " + DriverSwap.ShutdownLimitMs / 1000 + " s; letting Windows shut down, the next start puts Bluetooth right");
+                break;
+            }
             int state = stopRequested ? STOP_PENDING : initialized ? RUNNING : START_PENDING;
             if (state != last || (state != RUNNING && tick.ElapsedMilliseconds >= 1000))
             {
@@ -1616,6 +1796,48 @@ static class HciServiceSetup
         }
     }
 
+    public const int NeedsAllow = 3;      // exit code of --install-service: a controller or keyboard is paired, and nobody has said that's fine
+    static string ServiceCommand(string mac, bool allowHid)
+    {
+        return "\"" + InstalledExe + "\" --service" + (mac != null ? " --mac " + mac : "") + (allowHid ? " --allow-classic-hid" : "");
+    }
+    static bool HasAllow(string img) { return img != null && img.IndexOf(" --allow-classic-hid", StringComparison.OrdinalIgnoreCase) >= 0; }
+    static string MacIn(string img)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(img ?? "", @" --mac ([0-9A-Fa-f]{12})\b");
+        return m.Success ? m.Groups[1].Value.ToUpperInvariant() : null;
+    }
+
+    // Paired controllers, keyboards and mice, as far as this account may know: the keys that settle it are readable by the
+    // service (SYSTEM) only, not even by an administrator.
+    static List<string> Peripherals()
+    {
+        var names = HciAirPods.PairedPeripherals();
+        try { names.AddRange(Pairings.AtRisk().Select(d => d.Name ?? d.Address)); }
+        catch (System.Security.SecurityException) { }
+        catch (UnauthorizedAccessException) { }
+        return names.Distinct().ToList();
+    }
+
+    // The app's "allow" button: same service, same AirPods, and from now on it starts with a controller paired.
+    public static int AllowClassicHid()
+    {
+        string img = ImagePath();
+        if (img == null) { Console.Error.WriteLine("ERROR: the service isn't installed."); return 1; }
+        Pairings.AllowClassicHid = true;
+        return Install(MacIn(img));
+    }
+
+    public static string SelfTest()
+    {
+        string a = ServiceCommand("A1B2C3D4E5F6", true), b = ServiceCommand("A1B2C3D4E5F6", false), c = ServiceCommand(null, true);
+        if (!a.EndsWith("\" --service --mac A1B2C3D4E5F6 --allow-classic-hid") || !HasAllow(a) || MacIn(a) != "A1B2C3D4E5F6") return "FAIL: allowed (" + a + ")";
+        if (!b.EndsWith("\" --service --mac A1B2C3D4E5F6") || HasAllow(b) || MacIn(b) != "A1B2C3D4E5F6") return "FAIL: not allowed (" + b + ")";
+        if (!c.EndsWith("\" --service --allow-classic-hid") || MacIn(c) != null || HasAllow(null) || MacIn(null) != null) return "FAIL: no address (" + c + ")";
+        try { Peripherals(); } catch (Exception e) { return "FAIL: looking for controllers without the right to read the keys: " + e.Message; }
+        return "ok";
+    }
+
     static bool IsOurs(string img)
     {
         return img != null && img.IndexOf(HciProgram.ExeName, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -1629,6 +1851,18 @@ static class HciServiceSetup
         {
             Console.Error.WriteLine("ERROR: another service named " + HciProgram.ServiceName + " exists (" + img + "); not touching it.");
             return 1;
+        }
+        // Said yes before (at setup, or in the app): still yes after an update.
+        if (HasAllow(img)) Pairings.AllowClassicHid = true;
+        if (!Pairings.AllowClassicHid)
+        {
+            List<string> hid = Peripherals();
+            if (hid.Count > 0)
+            {
+                Console.Error.WriteLine("HID: " + string.Join(", ", hid));
+                Console.Error.WriteLine("Not installed: Windows may forget these when the proxy starts if they're switched off. Nothing was changed. Add --allow-classic-hid to go ahead.");
+                return NeedsAllow;
+            }
         }
         // The same proxy from before the PodPC rename would hold the adapter under another name and guard.
         if (System.ServiceProcess.ServiceController.GetServices().Any(s => s.ServiceName.Equals("AirPodsBarHci", StringComparison.OrdinalIgnoreCase)))
@@ -1663,7 +1897,7 @@ static class HciServiceSetup
         }
         catch (Exception e) { Console.Error.WriteLine("ERROR: " + e.Message); return 1; }
 
-        string bin = "\"" + InstalledExe + "\" --service" + (mac != null ? " --mac " + mac : "");
+        string bin = ServiceCommand(mac, Pairings.AllowClassicHid);
         string why;
         BtAdapter adapter = DriverSwap.FindPhysicalAdapter(out why);
         IntPtr scm = OpenSCManagerW(null, null, SC_MANAGER_ALL_ACCESS);

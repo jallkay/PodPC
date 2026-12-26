@@ -93,7 +93,12 @@ public sealed class L2capMitm : IHciMitm
 
     // ---------------------------------------------------------------- state
 
-    readonly byte[] targetBdAddr;   // 6 bytes, HCI little-endian order
+    readonly byte[] targetBdAddr = new byte[6];   // HCI little-endian order
+    ulong target;                                 // the pair AAP is spoken to
+    ulong wanted;                                 // the pair the user picked: taken as soon as no other pair is linked
+    HashSet<ulong> pods = new HashSet<ulong>();   // every AirPods pair Windows knows
+    HashSet<ulong> protectedHid = new HashSet<ulong>();
+    DateTime protectUntil = DateTime.MinValue, pairingUntil = DateTime.MinValue;
     readonly IHciSink sink;
 
     /// <summary>
@@ -167,9 +172,72 @@ public sealed class L2capMitm : IHciMitm
     public L2capMitm(ulong targetBdAddr, IHciSink sink)
     {
         this.sink = sink;
-        // HCI carries BD_ADDR little-endian: least significant byte first.
-        this.targetBdAddr = new byte[6];
-        for (int i = 0; i < 6; i++) this.targetBdAddr[i] = (byte)(targetBdAddr >> (8 * i));
+        SetTarget(targetBdAddr);
+        pods.Add(targetBdAddr);
+    }
+
+    // HCI carries BD_ADDR little-endian: least significant byte first.
+    void SetTarget(ulong a)
+    {
+        target = a;
+        for (int i = 0; i < 6; i++) targetBdAddr[i] = (byte)(a >> (8 * i));
+    }
+
+    // ---------------------------------------------------------------- several pairs
+    // Only one pair is followed at a time. Which one: the pair that connects while no other is linked, or the pair
+    // the user picked. A second pair that connects meanwhile is left to Windows, like any other headphones.
+
+    public ulong Target { get { Enter(); try { return target; } finally { Leave(); } } }
+
+    public void SetPods(IEnumerable<ulong> all)
+    {
+        Enter();
+        try { pods.UnionWith(all); }        // only ever added to: while the adapter moves, Windows shows some of them or none
+        finally { Leave(); }
+    }
+
+    public bool Prefer(ulong address)
+    {
+        Enter();
+        try
+        {
+            if (!pods.Contains(address)) return false;
+            wanted = address;
+            if (aclHandle < 0) Retarget(address, "picked");
+            return true;
+        }
+        finally { Leave(); }
+    }
+
+    public void Pairing(int seconds)
+    {
+        Enter();
+        try { pairingUntil = DateTime.UtcNow.AddSeconds(seconds); }
+        finally { Leave(); }
+    }
+
+    public void ProtectAtStart(IEnumerable<ulong> hid)
+    {
+        Enter();
+        try { protectedHid = new HashSet<ulong>(hid); }
+        finally { Leave(); }
+    }
+
+    // Only while no pair is linked: everything we track belongs to one link.
+    void Retarget(ulong a, string why)
+    {
+        if (a == target || aclHandle >= 0) return;
+        SetTarget(a);
+        ResetLinkCore();
+        Log("now following another pair of AirPods (" + why + ")");
+        if (sink != null) notes.Enqueue(delegate { sink.PodChanged(a); });
+    }
+
+    static ulong AddrAt(byte[] b, int off)
+    {
+        ulong a = 0;
+        for (int i = 5; i >= 0; i--) a = a << 8 | b[off + i];
+        return a;
     }
 
     // ---------------------------------------------------------------- locking / notifications
@@ -415,8 +483,13 @@ public sealed class L2capMitm : IHciMitm
     bool ThrottlePage(byte[] cmd, int p)
     {
         DateTime now = DateTime.UtcNow;
-        if (AddrMatches(cmd, p)) { airpodsPageAt = now; return false; }
+        ulong to = AddrAt(cmd, p);
+        if (AddrMatches(cmd, p) || (to == wanted && pods.Contains(to))) { airpodsPageAt = now; return false; }
         if (!ThrottleOtherPages) return false;
+        if (now < pairingUntil && !pageFailedAt.ContainsKey(AddrKey(cmd, p))) return false;       // the new device; not the ones known to be off
+        // On a new adapter Windows makes one first connection to a controller or keyboard, and forgets the device if it
+        // fails: never make that one fail.
+        if (now < protectUntil && protectedHid.Contains(to)) return false;
         string key = AddrKey(cmd, p);
         DateTime f;
         bool airpodsBusy = aclHandle >= 0 || (now - airpodsPageAt).TotalSeconds < 6;
@@ -537,6 +610,8 @@ public sealed class L2capMitm : IHciMitm
                     if (status == 0x04 && !AddrMatches(evt, p + 3)) pageFailedAt[AddrKey(evt, p + 3)] = DateTime.UtcNow;
                     if (status == 0 && linkType == 0x01)
                     {
+                        ulong who = AddrAt(evt, p + 3);
+                        if (aclHandle < 0 && who != target && pods.Contains(who)) Retarget(who, "it connected");
                         if (AddrMatches(evt, p + 3))
                         {
                             otherClassicInFlight.Remove(handle);
@@ -588,6 +663,7 @@ public sealed class L2capMitm : IHciMitm
                             lastDisconnectReason = reason;
                             Log("AirPods ACL disconnected, reason 0x" + reason.ToString("X2"));
                             ResetLinkCore();
+                            if (wanted != 0 && wanted != target && pods.Contains(wanted)) Retarget(wanted, "picked");
                         }
                         else
                         {
@@ -604,6 +680,7 @@ public sealed class L2capMitm : IHciMitm
                     otherClassicInFlight.Clear();
                     if (leScanEnabled >= 0) leScanEnabled = 0;
                     ResetLinkCore();
+                    protectUntil = DateTime.UtcNow.AddSeconds(45);
                     Log("HCI_Reset completed: link state cleared");
                     return MitmEventAction.Forward(evt);
                 }
@@ -1519,6 +1596,8 @@ public sealed class L2capMitm : IHciMitm
         public void AapFrame(byte[] aap) { Frames.Add(aap); }
         public void BleProximity(int rssi, ulong address, byte[] appleMfgData) { Ble++; }
         public void IncomingAcl() { Incoming++; }
+        public readonly List<ulong> Pods = new List<ulong>();
+        public void PodChanged(ulong address) { Pods.Add(address); }
         public void StatusChanged() { Status++; }
         public void Log(string line) { Logs.Add(line); }
     }
@@ -1614,6 +1693,8 @@ public sealed class L2capMitm : IHciMitm
         try
         {
             current = "pages_to_other_devices_fail_fast_only_while_airpods_busy_or_after_a_timeout"; T_PageThrottle();
+            current = "follows_whichever_pair_connects_and_the_one_picked"; T_SeveralPairs();
+            current = "a_controllers_first_connection_is_never_throttled"; T_ProtectHid();
             current = "leaving_safe_mode_reopens_aap_only_on_a_live_encrypted_link"; T_LeavingSafeMode();
             current = "credits_follow_wire_order_even_if_aap_was_queued_first"; T_CreditsWireOrder();
             current = "completed_packets_preserve_interleaved_other_handles_and_windows_counts"; T_CompletedPacketsInterleaved();
@@ -1665,6 +1746,48 @@ public sealed class L2capMitm : IHciMitm
         Check(m.RewriteHciCommand(third), "AirPods connected: other page fails at once");
         byte[] mine = page(0); mine[4] = 0; mine[5] = 0; mine[6] = 0; mine[7] = 0; mine[8] = 0;
         Check(!m.RewriteHciCommand(mine), "AirPods page untouched");
+    }
+
+    static void T_SeveralPairs()
+    {
+        const ulong A = 0x0A0000000001UL, C = 0x0C0000000003UL, Other = 0x0D0000000004UL;
+        Func<ulong, byte[]> le = a => { var r = new byte[6]; for (int i = 0; i < 6; i++) r[i] = (byte)(a >> (8 * i)); return r; };
+        Func<ulong, byte[]> page = a => Cat(B(0x05, 0x04, 13), le(a), B(0x18, 0xCC, 1, 0, 0, 0, 1));
+        var s = new FakeSink(); var m = new L2capMitm(A, s);
+        m.SetPods(new[] { A, C }); m.SetPods(new ulong[0]);
+        m.OnHciEvent(ConnComplete(7, le(Other), 0));
+        Check(m.Target == A && s.Pods.Count == 0 && m.AclHandle < 0, "someone's keyboard connecting changes nothing");
+        m.OnHciEvent(ConnComplete(2, le(C), 1));
+        Check(m.Target == C && m.AclHandle == 2 && s.Pods.Count == 1 && s.Pods[0] == C, "the other pair connects: it's followed");
+        Check(m.PopTxAcl() != null, "and its AAP channel is opened");
+        m.OnHciEvent(ConnComplete(1, le(A), 1));
+        Check(m.Target == C && m.AclHandle == 2 && s.Pods.Count == 1, "a second pair doesn't take over a live link");
+        Check(m.Prefer(A) && m.Target == C, "picking another pair waits for the live link to end");
+        Check(!m.RewriteHciCommand(page(A)), "but Windows may already page the pair that was picked");
+        Check(m.RewriteHciCommand(page(Other)), "and nothing else");
+        m.OnHciEvent(B(5, 4, 0, 2, 0, 0x13));
+        Check(m.Target == A && m.AclHandle < 0 && s.Pods.Count == 2 && s.Pods[1] == A, "link ended: the picked pair is followed");
+        m.OnHciEvent(ConnComplete(3, le(A), 1));
+        Check(m.Target == A && m.AclHandle == 3, "and it's used when it connects");
+        Check(!m.Prefer(Other) && m.Target == A, "only AirPods can be picked");
+        m.OnHciEvent(B(5, 4, 0, 3, 0, 0x13));
+        Check(m.Prefer(C) && m.Target == C && m.AclHandle < 0, "nothing linked: picking works at once");
+    }
+
+    static void T_ProtectHid()
+    {
+        const ulong Pad = 0x0E0000000005UL;
+        byte[] padLe = { 5, 0, 0, 0, 0, 0x0E };
+        Func<byte[]> page = () => Cat(B(0x05, 0x04, 13), padLe, B(0x18, 0xCC, 1, 0, 0, 0, 1));
+        var m = new L2capMitm(0, new FakeSink());
+        m.ProtectAtStart(new[] { Pad });
+        m.OnHciEvent(B(0x0E, 4, 1, 0x03, 0x0C, 0));                          // HCI_Reset: a new session
+        m.OnHciEvent(B(3, 11, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0));              // AirPods linked
+        Check(!m.RewriteHciCommand(page()), "just started: the controller is really paged, even with the AirPods linked");
+        m.protectUntil = DateTime.UtcNow.AddSeconds(-1);
+        Check(m.RewriteHciCommand(page()), "later it's throttled like everything else");
+        m.Pairing(90); Check(!m.RewriteHciCommand(page()), "pairing a new device: it's really paged");
+        m.Pairing(0); Check(m.RewriteHciCommand(page()), "pairing over: throttled again");
     }
 
     static void T_LeavingSafeMode()
@@ -2243,6 +2366,7 @@ public sealed class L2capMitm : IHciMitm
         public void AapFrame(byte[] aap) { }
         public void BleProximity(int rssi, ulong address, byte[] appleMfgData) { }
         public void IncomingAcl() { }
+        public void PodChanged(ulong address) { }
         public void StatusChanged() { SeenHandle = M.AclHandle; M.QueueAapPayload(B(1)); }
         public void Log(string line) { }
     }

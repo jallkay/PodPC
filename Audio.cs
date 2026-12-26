@@ -190,6 +190,18 @@ static class AudioRouting
         return (IAudioEndpointVolume)o;
     }
     public static bool IsMuted(string id) { try { bool m; Vol(id).GetMute(out m); return m; } catch { return true; } }
+    // how loud an output is right now, before volume and mute
+    [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMeter { [PreserveSig] int GetPeakValue(out float p); }
+    public static object Meter(string id)
+    {
+        if (id == null) return null;
+        IMMDevice d; En().GetDevice(id, out d); object o; var iid = typeof(IMeter).GUID; d.Activate(ref iid, 23, IntPtr.Zero, out o); return o;
+    }
+    public static float Peak(object meter) { float p; var m = meter as IMeter; return m != null && m.GetPeakValue(out p) == 0 ? p : 0; }
+
+    public static float GetVolume(string id) { try { float v; return Vol(id).GetMasterVolumeLevelScalar(out v) == 0 ? v : -1; } catch { return -1; } }
+    public static void SetVolume(string id, float v) { try { Vol(id).SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(1, v)), IntPtr.Zero); } catch { } }
     public static void SetMute(string id, bool mute) { try { Vol(id).SetMute(mute, IntPtr.Zero); } catch { } }
 
     // ---- a silent stream to one output. It keeps that link awake without making a sound:
@@ -357,6 +369,19 @@ static class MediaCtl
                 try { return s.GetPlaybackInfo().PlaybackStatus != global::Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused; }
                 catch { return true; }
             });
+    }
+
+    // 0: a player says it's playing (it may just be a quiet scene), 1: there are players and all are paused, -1: can't tell
+    public static int Players()
+    {
+        var m = Mgr(); if (m == null) return -1;
+        int n = 0;
+        foreach (var s in m.GetSessions())
+        {
+            try { n++; if (s.GetPlaybackInfo().PlaybackStatus == global::Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) return 0; }
+            catch { return -1; }
+        }
+        return n > 0 ? 1 : -1;
     }
 
     public static bool AnythingPlaying()

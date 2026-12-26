@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to switch AirPods between iPhone and Windows PC automatically</title>
+<meta name="description" content="AirPods can switch between an iPhone and a Windows PC by themselves, with a free app. How it works, how to do it by hand, and what to expect.">
+<link rel="canonical" href="https://jallkay.github.io/PodPC/airpods-switch-between-iphone-and-windows.html">
+<meta property="og:type" content="article">
+<meta property="og:title" content="How to switch AirPods between iPhone and Windows PC automatically">
+<meta property="og:description" content="AirPods can switch between an iPhone and a Windows PC by themselves, with a free app. How it works, how to do it by hand, and what to expect.">
+<meta property="og:url" content="https://jallkay.github.io/PodPC/airpods-switch-between-iphone-and-windows.html">
+<meta property="og:image" content="https://jallkay.github.io/PodPC/images/social-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "Can AirPods connect to an iPhone and a Windows PC at the same time?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. AirPods can stay linked to two devices, but only one plays at a time. With PodPC's Mac-style hand-over they stay linked to both, which is why switching is quick."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Why does the iPhone say “Moved to Mac” when I have a PC?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The iPhone shows a type of device, not the PC's name, and Windows PC isn't one of the types it knows."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which AirPods work?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "PodPC is tested most with AirPods Pro 3, and in part with AirPods Max 2. Other AirPods should work, and reports are welcome on GitHub."
+   }
+  }
+ ]
+}
+</script>
+<style>
+  :root { color-scheme: light dark; --fg:#1d1d1f; --fg2:#6e6e73; --bg:#fbfbfd; --card:#fff; --line:#e5e5ea; --accent:#0071e3; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#f5f5f7; --fg2:#a1a1a6; --bg:#000; --card:#1c1c1e; --line:#2c2c2e; --accent:#2997ff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:17px/1.55 -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 860px; margin: 0 auto; padding: 56px 24px 80px; }
+  h1 { font-size: clamp(32px, 6vw, 52px); line-height:1.08; letter-spacing:-0.02em; margin:0 0 16px; }
+  h2 { font-size: 28px; letter-spacing:-0.01em; margin: 56px 0 12px; }
+  h3 { font-size: 19px; margin: 28px 0 6px; }
+  p.lead { font-size: 21px; color: var(--fg2); margin: 0 0 28px; }
+  .btns { display:flex; gap:12px; flex-wrap:wrap; margin-bottom: 40px; }
+  a.btn { display:inline-block; padding: 12px 22px; border-radius: 999px; background: var(--accent); color:#fff; text-decoration:none; font-weight:600; }
+  a.btn.alt { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .shots { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .shots img { width:100%; border-radius: 18px; }
+  ul { padding-left: 20px; } li { margin: 6px 0; }
+  table { width:100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align:left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+  td.c, th.c { text-align:center; }
+  code { font: 14px ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--card); border:1px solid var(--line); border-radius:6px; padding: 1px 5px; }
+  a { color: var(--accent); }
+  footer { margin-top: 64px; color: var(--fg2); font-size: 14px; }
+  nav { font-size:15px; margin-bottom:36px; } nav a { text-decoration:none; }
+  .answer { background: var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 22px; margin: 0 0 28px; }
+  .answer p { margin:6px 0; }
+  .guides { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:12px; padding:0; list-style:none; }
+  .guides li { margin:0; } .guides a { display:block; height:100%; box-sizing:border-box; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px 18px; text-decoration:none; }
+  .wide { overflow-x:auto; }
+</style>
+</head>
+<body>
+<main>
+  <nav><a href="./">PodPC</a> › Guides</nav>
+  <h1>Switch AirPods between your iPhone and Windows PC automatically</h1>
+  <div class="answer"><b>Short answer</b><p>Yes, it can be automatic. Apple only built it for its own devices, so Windows needs an extra app. With PodPC (free), you press play on the PC and your AirPods come over from the iPhone. Play something on the iPhone and they go back.</p></div>
+  <h2>Automatically, with PodPC</h2>
+  <ol>
+    <li>Pair your AirPods with Windows once: <b>Settings › Bluetooth &amp; devices › Add device</b>. They stay paired with your iPhone.</li>
+    <li><a href="https://github.com/jallkay/PodPC/releases/latest">Download PodPC</a>, run it, and keep <b>Mac-style hand-over</b> ticked if you want the quickest switching.</li>
+    <li>Put your AirPods in and press play on the PC. They usually move over in 2 to 5 seconds, and your iPhone says “Moved to Mac”.</li>
+  </ol>
+  <p>It won't take them while you're on a call on your iPhone. With the hand-over installed, the card shows both devices, and you can click either one to move the sound there.</p>
+  <p><img src="images/popup-two-devices.png" width="420" style="max-width:100%;height:auto;border-radius:18px" alt="PodPC's card with This PC playing and Sam's iPhone connected, side by side"></p>
+  <h2>By hand, without an app</h2>
+  <ul>
+    <li><b>To the PC:</b> press <b>Win + A</b>, open the Bluetooth list and choose your AirPods.</li>
+    <li><b>Back to the iPhone:</b> open Control Centre, tap the audio output button and choose your AirPods.</li>
+  </ul>
+  <p>If the PC won't let go, choose <b>Disconnect</b> in Windows' Bluetooth settings. Don't choose Remove, or you'll have to pair them again.</p>
+  <h2>Questions</h2>
+  <h3>Can AirPods connect to an iPhone and a Windows PC at the same time?</h3>
+  <p>Yes. AirPods can stay linked to two devices, but only one plays at a time. With PodPC's Mac-style hand-over they stay linked to both, which is why switching is quick.</p>
+  <h3>Why does the iPhone say “Moved to Mac” when I have a PC?</h3>
+  <p>The iPhone shows a type of device, not the PC's name, and Windows PC isn't one of the types it knows.</p>
+  <h3>Which AirPods work?</h3>
+  <p>PodPC is tested most with AirPods Pro 3, and in part with AirPods Max 2. Other AirPods should work, and reports are welcome on GitHub.</p>
+  <h3>Why does my iPhone play through its own speaker after I pause the PC?</h3>
+  <p>Give it about three seconds after you pause: that's when PodPC lets go of your AirPods. If an app still uses the phone's speaker, close and reopen it, or choose your AirPods in Control Centre. We've seen this with TikTok, while Spotify came back every time.</p>
+
+  <h2>Try PodPC</h2>
+  <p>It's a free, open-source app for Windows 11. Windows will warn that the publisher is unknown, because the app isn't signed yet. <a href="https://github.com/jallkay/PodPC#how-do-i-know-the-download-is-safe">Here's how to check it's safe</a>.</p>
+  <div class="btns"><a class="btn" href="https://github.com/jallkay/PodPC/releases/latest">Download for Windows</a><a class="btn alt" href="./">See what it does</a></div>
+  <p style="color:var(--fg2);font-size:15px">Written by the maker of PodPC. Last checked 26 December 2026.</p>
+  <footer>PodPC is free and open source (MIT). · <a href="https://github.com/jallkay/PodPC">Source on GitHub</a> · AirPods, iPhone and Mac are trademarks of Apple Inc. This project isn't affiliated with Apple.</footer>
+</main>
+</body>
+</html>

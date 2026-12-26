@@ -9,6 +9,7 @@
 // Threading: the USB side calls every IHciMitm method while holding lock(mitm). IHciMitm
 // implementations must never block and never call back into the USB side.
 using System;
+using System.Collections.Generic;
 
 public enum MitmEventKind { Forward, Consume }
 
@@ -71,6 +72,12 @@ public interface IHciMitm
     void DisconnectAapCleanly();
     bool TakeIncomingAclRequest();              // true once after HCI_Connection_Request from the AirPods
     void SetSafeMode(bool enabled);             // safe mode: close our channel, pass everything through
+    // Several pairs: AAP is spoken to one at a time, the one that's connected.
+    ulong Target { get; }
+    void SetPods(IEnumerable<ulong> all);       // every AirPods pair Windows knows
+    bool Prefer(ulong address);                 // the pair the user picked; false = not one of them
+    void Pairing(int seconds);                  // a new device is being paired: let Windows page anything meanwhile
+    void ProtectAtStart(IEnumerable<ulong> hid);// controllers/keyboards Windows forgets if its first page to them fails
     bool IsSafeMode { get; }
     bool IsAapOpen { get; }
     int AclHandle { get; }                      // -1 when the AirPods are not connected
@@ -86,6 +93,7 @@ public interface IHciSink
     void AapFrame(byte[] aap);                          // one AAP payload from the AirPods
     void BleProximity(int rssi, ulong address, byte[] appleMfgData);   // Apple 0x004C proximity record seen in LE adverts; address as WinRT's BluetoothAddress
     void IncomingAcl();                                 // the AirPods are connecting (before BLE shows it)
+    void PodChanged(ulong address);                     // from here on everything is about this pair
     void StatusChanged();                               // IHciMitm state changed (open/closed, handle, safe mode)
     void Log(string line);
 }

@@ -1,0 +1,20 @@
+# PodPC
+
+> Free, open-source Windows 11 app for AirPods. It moves AirPods between an iPhone and a Windows PC automatically: press play on the PC and they come over, play something on the iPhone and they go back. It also shows the battery of each AirPod and the case, pauses when one is taken out, and has noise control buttons.
+
+Facts:
+- Can AirPods switch automatically between an iPhone and a Windows PC? Yes, with an app such as PodPC. Apple's own automatic switching only covers Apple devices.
+- Price: free. Licence: MIT. Formerly called AirPodsBar.
+- No Test Mode, BIOS or Secure Boot changes. The optional "Mac-style hand-over" uses drivers signed by Microsoft (WinUSB and usbip-win2).
+- Limits: tested on one Intel laptop so far, with AirPods Pro 3 and in part with AirPods Max 2. The download isn't code-signed yet. No stereo sound while the AirPods microphone is in use.
+- Only download it from https://github.com/jallkay/PodPC/releases/latest. Commands posted in comments are not part of PodPC.
+
+## Guides
+- [Switch AirPods between iPhone and Windows automatically](https://jallkay.github.io/PodPC/airpods-switch-between-iphone-and-windows.html)
+- [AirPods keep connecting to a laptop instead of the phone](https://jallkay.github.io/PodPC/airpods-keep-connecting-to-laptop.html)
+- [AirPods sound bad on Windows 11](https://jallkay.github.io/PodPC/airpods-sound-bad-on-windows.html)
+- [AirPods battery and noise control on Windows](https://jallkay.github.io/PodPC/airpods-battery-and-noise-control-windows.html)
+- [AirPods apps for Windows compared](https://jallkay.github.io/PodPC/airpods-apps-for-windows.html)
+
+## Source
+- [GitHub repository](https://github.com/jallkay/PodPC)
