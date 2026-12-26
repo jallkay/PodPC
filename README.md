@@ -53,7 +53,7 @@ PodPC fixes that.
 | Both devices on the card, with the one that has the sound in blue: click either to move the sound there | | ✓ |
 | Your iPhone shows **"Moved to Mac"** when the PC takes them | | ✓ |
 | Several pairs, each with its own name, battery and settings; PodPC follows the one you're using | ✓ | ✓ (recognises each pair by its own key) |
-| Take the AirPods in a few seconds (usually 2-5 s) without unpairing or opening Settings, and tell the iPhone | | ✓ |
+| Take the AirPods within a few seconds, like between an iPhone and a Mac: it uses the same Apple protocol | | ✓ |
 
 ## Install
 
