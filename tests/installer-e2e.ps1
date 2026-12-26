@@ -39,7 +39,9 @@ Check 'old startup entry replaced' ((Test-Path "$startup\PodPC.lnk") -and -not (
 Check 'start menu entry' (Test-Path "$programs\PodPC.lnk")
 Check 'listed in Installed apps' (Test-Path $arp)
 Check 'old settings kept' ((Get-Content "$app\settings.txt") -contains 'ear_pause=0')
-Check 'colour saved' ((Get-Content "$app\settings.txt") -contains 'colour=red')
+# setup writes it for that pair (colour_for); once the app has taken it over and saved, it's plain colour=
+function Test-Colour { $s = Get-Content "$app\settings.txt"; $s -contains 'colour_for=001122334455,red' -or $s -contains 'colour=red' }
+Check 'colour saved' (Test-Colour)
 Check 'microphone tasks added' ((Test-Task '\PodPC\HandsFree On') -and (Test-Task '\PodPC\HandsFree Off'))
 Check 'old tasks and folder removed' (-not (Test-Task '\AirPodsBar\HandsFree On') -and -not (Test-Path "$env:ProgramFiles\AirPodsBar"))
 Start-Sleep 12
@@ -50,6 +52,7 @@ if (Test-Path "$app\podpc.log") { Get-Content "$app\podpc.log" -Tail 15 | ForEac
 '== install again over the top'
 $rc = Invoke-Setup '--install --mac 001122334455 --no-launch'
 Check "second install exit code 0 (got $rc)" ($rc -eq 0)
+Check 'colour still there, after the app has run' (Test-Colour)
 
 '== uninstall'
 $p = Start-Process "$app\PodPCSetup.exe" -ArgumentList '--uninstall --quiet' -PassThru; [void]$p.WaitForExit(120000)
