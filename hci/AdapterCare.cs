@@ -106,6 +106,13 @@ sealed class AdapterCare
         BtAdapter good = Fake("BTHUSB", 0), e43 = Fake("BTHUSB", 43), e10 = Fake("BTHUSB", 10);
         string d = Play(delegate { return good; }, out ok, out ms);
         if (!ok || d != "" || ms > 5000) return "FAIL: working adapter was touched (" + d + ", " + ms + " ms)";
+        // The service name can change before Windows has finished switching drivers.
+        BtAdapter pending = Fake("BTHUSB", 0); pending.NeedRestart = true;
+        d = Play(delegate { return pending; }, out ok, out ms);
+        if (ok || d != "") return "FAIL: accepted or reset an adapter awaiting restart";
+        if (DriverSwap.IsNative(pending, null)) return "FAIL: accepted a pending restart without a saved service";
+        d = Play(delegate(int t, int n) { return t < 2000 ? pending : good; }, out ok, out ms);
+        if (!ok || d != "" || ms < 2000 + SteadyMs) return "FAIL: counted restart time as steady";
         // what happened on 24 December: starts, fails after a second; error 10 after the first re-plug; fine after the second
         d = Play(delegate(int t, int n) { return n == 0 ? (t < 1000 ? good : e43) : n == 1 ? (t < 1000 ? good : e10) : good; }, out ok, out ms);
         if (!ok || d != "replug,replug") return "FAIL: flat battery case (" + ok + ", " + d + ")";
