@@ -7,7 +7,7 @@ back. PodPC makes AirPods work with Windows 11 the way they do with a Mac:
 - **Battery** for each AirPod and the case, as soon as you open it
 - **Pauses** when you take one out
 - **Noise Cancellation, Transparency and Adaptive** from your PC
-- **No more phone-quality sound:** calls use your PC's own microphone, so everything you hear stays clear
+- **No more phone-quality sound:** use the AirPods' microphone on calls and still hear everything in full quality
 
 Free and open source. No Test Mode, and nothing to change in the BIOS.
 
@@ -47,7 +47,7 @@ PodPC fixes that.
 - **Smart listening** adapts to the noise around you, and turns the sound down while you talk.
 - **Pauses at once** when you take an AirPod out, and resumes when you put it back.
 - **Quiet switching.** Nothing blasts out of the laptop speakers while the AirPods come or go.
-- **Clear calls** (Teams, Zoom, Meet, Discord...): your PC's own microphone does the talking, so what you hear keeps its full quality.
+- **Clear calls** (Teams, Zoom, Meet, Discord...): use the AirPods' own microphone and keep full-quality sound. It needs [FFmpeg](https://jallkay.github.io/PodPC/airpods-zoom-teams-calls-windows.html); without it, your PC's microphone does the talking.
 - **Several pairs,** each with its own name, battery and settings. PodPC follows the one you're using.
 - **Shortcuts:** "Use on this PC" on the card, **Ctrl+Alt+A**, the tray menu and the command line.
 
@@ -159,8 +159,7 @@ There are two, behind the gear on the card. PodPC works everything else out for 
 <p align="center"><img src="docs/images/popup-settings.png" width="420" alt="PodPC settings: Switch automatically and Smart listening"></p>
 
 **More options**, at the bottom of that page, has the few things some people want differently: cards that pop up by
-themselves, pausing when you take an AirPod out, using the AirPods' microphone on calls (which drops the sound to phone
-quality), squeezing an AirPod to mute yourself on a call (with the proxy; new, so please say how it goes), the battery on the tray icon, and being told about updates.
+themselves, pausing when you take an AirPod out, using the AirPods' microphone on calls, squeezing an AirPod to mute yourself on a call (with the proxy; new, so please say how it goes), the battery on the tray icon, and being told about updates.
 
 **Known devices**, on the same page, lists your AirPods and the iPhones, iPads and Macs they're shared with.
 
@@ -230,13 +229,14 @@ in Windows.
 
 ### Windows audio breaks when my AirPods switch to hands-free. Does this help?
 It's designed to avoid the switch that sets it off. Windows can use AirPods for good-quality stereo or for the
-microphone, and changes between them when an app opens the mic. PodPC keeps the microphone side turned off, so calls use
-your PC's own microphone and what you hear stays clear. In your call app, choose your AirPods' **Headphones** as the
-speaker, not Headset or Hands-Free.
+microphone, and changes between them when an app opens the mic. PodPC keeps that call mode off.
 
-You can turn on **AirPods microphone on calls** under *More options*. PodPC then switches it on for the call and off about
-30 seconds afterwards, and you get Windows' phone quality meanwhile. **With the proxy that can sound poor**; a better way
-is being worked on.
+**To use the AirPods' microphone with full sound,** you need the proxy, AirPods Pro 2 or later, AirPods 4 or 5, or AirPods Max 2,
+and FFmpeg (`winget install Gyan.FFmpeg`). PodPC then adds a microphone called **AirPods via PodPC**. Choose it in your call app,
+with your AirPods' **Headphones** as the speaker. It's new, and tested so far with AirPods Pro 3 in Zoom.
+[Step by step](https://jallkay.github.io/PodPC/airpods-zoom-teams-calls-windows.html).
+
+Without those, calls use your PC's own microphone, and what you hear still stays clear.
 
 ### Does it do Spatial Audio?
 No. Apple renders Spatial Audio on the iPhone, iPad or Mac, not in the AirPods, so there's nothing for a PC to switch
@@ -304,8 +304,7 @@ The log is `podpc.log`, in the same folder.
 
 - Calls are only lightly tested with the proxy installed: a short Zoom call worked, but long calls and
   other call apps haven't been tried.
-- During calls the AirPods sound like a phone call, as they do with Windows itself. Stereo sound while the
-  microphone is on isn't there yet; [WPods](https://github.com/FPNDev/wpods) can do it.
+- The AirPods' microphone with full sound is new: tested with AirPods Pro 3 in Zoom, for up to two minutes at a time.
 - The iPhone banner says "Mac" (see the FAQ).
 - One Bluetooth adapter at a time for the proxy, and only a whole USB device, not one function of a
   composite device.

@@ -70,6 +70,7 @@ partial class App
         link.Frame += f => { int g = pairGen; ui.BeginInvoke(new Action(() => { if (g != pairGen) return; NoteAapFrame(f); try { aap.Parse(f); } catch (Exception ex) { Log("aap parse: " + ex.Message); } })); };
         // The service sees every advert the radio receives (Windows' own scanner may not deliver them while the
         // radio is behind the proxy): use those, and skip the duplicates from Windows while they flow.
+        link.Mic += OnMicFrame;
         link.Ble += (rssi, addr, d) =>
         {
             if (!Interesting(d) && !MaybeNew(d, rssi)) return;
@@ -351,6 +352,7 @@ partial class App
             link.Send(AapPackets.MediaInformationNewDevice(other, selfMac, handoffName));
             Log("told " + HostName(other) + " this PC has gone quiet");
         }
+        if (mine != null && (now - mine.At).TotalSeconds < 6 && mine.Conn >= 4 && mine.Conn <= 7) return;      // they say only this PC is connected
         bool keep = pinned && lastSound <= routeSince;                  // you pressed Connect and haven't played anything yet
         if (auto && !keep && !busy && resumeOnConnect == null && other != null && (now - releaseSentAt).TotalSeconds > 5
             && quiet >= LetGoAfter(players, releaseAfter, earPaused != null))

@@ -324,6 +324,17 @@ partial class App
             var a = two2(); a.hfKnown = true; a.hfWorked = true; a.pcMic = true; a.micCallApp = "Zoom"; var c0 = DateTime.Now; a.HandsFreeTick(c0, true); a.HandsFreeTick(c0.AddSeconds(5), true); bool left = !a.hfBusy; a.SetOption("mic", true); bool chosen = a.AirPodsMicOnCalls && a.micChosen; a.SetOption("mic", false); a.popup.Close();
             ok("a Zoom call doesn't switch the AirPods to call mode by itself", left && chosen && !a.AirPodsMicOnCalls);
         }
+        ok("the AirPods' microphone comes and goes with them, and a short gap doesn't end a call", MicPlug(true, true, true, false, false, 0) == 1 && MicPlug(true, true, true, true, false, 0) == 0 && MicPlug(true, true, false, true, false, 5) == 0 && MicPlug(true, true, false, true, false, 9) == -1 && MicPlug(true, true, false, true, true, 30) == 0 && MicPlug(true, true, false, true, true, 61) == -1 && MicPlug(false, true, true, true, false, 0) == -1 && MicPlug(true, false, true, false, false, 0) == 0);
+        MicTests(ok);
+        {
+            var a = two2(); a.testing = true; a.link.AapOpen = true; a.lastAapOpen = true; a.linkedHere = true; hostsAre(a, new[] { a.selfMac, PH2 }); says(a, 0x06, 0); var c0 = DateTime.Now; a.linkOpenAt = c0.AddMinutes(-1);
+            Action<int, double> tick = (conn, t) => { a.mine = new PodState { LEar = true, REar = true, Conn = conn, At = c0.AddSeconds(t) }; a.AloneTick(c0.AddSeconds(t)); };
+            says(a, 0x06, 1); a.pinned = false; a.lastSound = c0.AddSeconds(-30); a.players = 1; a.mine = new PodState { Conn = 5, At = c0 }; ops.Clear(); a.QuietTick(c0, true, false, false); a.QuietTick(c0.AddSeconds(3), true, false, false); ok("no giving back to an iPhone that isn't there", !ops.Contains("give") && a.quietGaveAt == DateTime.MinValue); says(a, 0x06, 0);
+            for (double t = 0; t < 10; t += 0.5) tick(8, t); bool two = a.aap.OwnsConnection == 0 && a.OtherHost() != null; tick(4, 10); tick(4, 11); tick(12, 12); tick(4, 13); tick(4, 15.5); bool joining = a.OtherHost() != null;
+            tick(5, 16.5); bool fixedNow = a.aap.OwnsConnection == 1 && a.OtherHost() == null; ops.Clear(); a.lastSound = c0; a.QuietTick(c0.AddSeconds(80), true, false, false); a.QuietTick(c0.AddSeconds(200), true, false, false); bool keeps = !ops.Contains("give");
+            hostsAre(a, new[] { a.selfMac, PH2 }); bool back = a.OtherHost() != null; a.popup.Close();
+            ok("the iPhone left without a word: noticed, the sound stays here, and it's welcome back", two && joining && fixedNow && keeps && back);
+        }
         ok("silent AirPods are noticed, and nothing else is", SoundIsLost(true, true, false, 0, 0.1, 9) && !SoundIsLost(true, true, false, 2, 0.1, 9) && !SoundIsLost(true, true, false, -1, 0.1, 9) && !SoundIsLost(true, true, true, 0, 0.1, 9) && !SoundIsLost(false, true, false, 0, 0.1, 9) && !SoundIsLost(true, true, false, 0, 3, 9) && !SoundIsLost(true, true, false, 0, 0.1, 2));
         {
             var a = two2(); a.link.AapOpen = true; a.lastAapOpen = true; hostsAre(a, new[] { a.selfMac, PH2 }); says(a, 0x06, 1); a.podsActive = true; a.connectedAt = a.takeSentAt = DateTime.Now.AddMinutes(-1); a.aap.AudioSourceType = 0; int kicks = 0; a.stereoForTest = () => kicks++;

@@ -11,7 +11,7 @@ partial class App
 {
     bool micChosen;                                  // you switched the AirPods' microphone on yourself
     volatile bool pcMic = true; DateTime pcMicAt = DateTime.MinValue;
-    bool AirPodsMicOnCalls { get { return WantsAirPodsMic(hfMode, micChosen, pcMic); } }
+    bool AirPodsMicOnCalls { get { return usbMic == null && !(MicPossible && link != null && link.Up) && WantsAirPodsMic(hfMode, micChosen, pcMic); } }
     internal static bool WantsAirPodsMic(string mode, bool chosen, bool pcHasMic) { return mode == "on" || (mode == "auto" && (chosen || !pcHasMic)); }
 
     // sense thread: is there another microphone, and is sound really going out to the AirPods?

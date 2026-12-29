@@ -44,6 +44,9 @@ PodPC implements the same wire formats in its own code; no source code was copie
 - LibrePods: https://github.com/librepods-org/librepods (GPL-3.0)
 - AirPodsDesktop: https://github.com/SpriteOvO/AirPodsDesktop (GPL-3.0)
 - WPods: https://github.com/FPNDev/wpods (GPL-3.0)
+
+FFmpeg (https://ffmpeg.org) isn't part of PodPC and isn't distributed with it. If it's installed on the PC, PodPC runs it as a
+separate program to decode the AirPods' microphone.
 - MagicPods for Windows: https://github.com/steam3d/MagicPods-Windows
 - ToothTray: https://github.com/m2jean/ToothTray (BSD-2-Clause)
 - easy-handoff: https://github.com/tattsun/easy-handoff (MIT)

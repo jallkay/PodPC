@@ -45,7 +45,7 @@ class PodState
     public int Conn = -1;
     // One device connected: 04 quiet, 05 playing, 06 call, 07 ringing. Two: 08 quiet, 09 playing; 0C/0D while the second
     // one joins (measured on AirPods Pro 3 by a user, github issue 3). Calls with two devices haven't been seen yet.
-    public bool OnCall { get { return Conn == 0x06 || Conn == 0x07; } }
+    public bool OnCall { get { return (Conn == 0x06 || Conn == 0x07) && !App.OurCall(At); } }
     public bool Music { get { return Conn == 0x05 || Conn == 0x09 || Conn == 0x0D; } }
     public bool TwoDevices { get { return Conn >= 0x08 && Conn <= 0x0F; } }      // so "your iPhone" would be a guess
     public PodState Clone() { return (PodState)MemberwiseClone(); }
@@ -771,6 +771,7 @@ partial class App
                 else if (k == "report_dir") reportDir = v;
                 else if (k == "keys")
                     UnprotectKeys(v, out fpIrk, out fpEnc);
+                else if (k == "clear_mic") clearMic = v != "0";
                 else if (k == "airpods_mic") micChosen = v == "1";
                 else if (k == "hands_free" && (v == "auto" || v == "on" || v == "off")) hfMode = v;
                 else if (k == "call_apps") MicUse.CallApps = v.ToLowerInvariant().Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
@@ -790,7 +791,7 @@ partial class App
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "settings.txt"),
                 "mac=" + mac + "\r\npair=" + mac + "\r\nmodel=" + model.ToString("X4") + "\r\nauto=" + (auto ? "1" : "0") + "\r\nrelease_after=" + releaseAfter.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 (ignored.Count > 0 ? "\r\nignore=" + string.Join(",", ignored) : "") +
-                "\r\nmin_rssi=" + minRssi.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\r\near_pause=" + (earPause ? "1" : "0") + "\r\near_pause_mode=" + earPauseMode + "\r\ntray_battery=" + (trayBattery ? "1" : "0") + "\r\nhands_free=" + hfMode + "\r\nairpods_mic=" + (micChosen ? "1" : "0") +
+                "\r\nmin_rssi=" + minRssi.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\r\near_pause=" + (earPause ? "1" : "0") + "\r\near_pause_mode=" + earPauseMode + "\r\ntray_battery=" + (trayBattery ? "1" : "0") + "\r\nhands_free=" + hfMode + "\r\nclear_mic=" + (clearMic ? "1" : "0") + "\r\nairpods_mic=" + (micChosen ? "1" : "0") +
                 "\r\nsmart=" + (smartSaved ? "1" : "0") + "\r\nsmart_next=" + (smartPending == null ? "" : smartPending.Value ? "1" : "0") + "\r\nsmart_was=" + smartWasMode + "," + smartWasVolume +
                 "\r\ncall_apps=" + string.Join(",", MicUse.CallApps) +
                 "\r\nfingerprint=" + fpL + "," + fpR + "," + fpAt.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + "," + fpC + "\r\nhandoff_name=" + handoffName + KeysLine() +
@@ -1457,11 +1458,11 @@ partial class App
     void Tick(bool connected, string proc)
     {
         var now = DateTime.Now;
-        linkedHere = connected;
+        linkedHere = connected; AloneTick(now);
         if (TwoHost) connected = connected && aap.OwnsConnection == 1;
         if (bt != Bt.Ok) connected = false;      // Windows goes on saying "connected" for a while after the adapter has gone
         HandsFreeTick(now, connected);
-        SilentTick(now, connected);
+        MicTick(now); SilentTick(now, connected);
         SqueezeTick(now, connected);
         HushTick(now, connected, proc != null || soundSince != null);      // a video that starts with a moment's silence isn't a ping
         KeysTick(now);
@@ -1769,7 +1770,7 @@ partial class App
     {
         if (key == "popups") popUps = on;
         else if (key == "pause") earPause = on;
-        else if (key == "mic") { hfMode = on ? "auto" : "off"; micChosen = on; hfActionAt = DateTime.MinValue; }
+        else if (key == "mic") { hfMode = on ? "auto" : "off"; micChosen = on; clearMic = on; hfActionAt = DateTime.MinValue; }
         else if (key == "squeeze") { squeezeMute = on; if (!on) StopSqueeze("switched off"); }
         else if (key == "tray") { trayBattery = on; traySig = null; }
         else if (key == "updates") { SetUpdates(on); return; }
@@ -1789,7 +1790,7 @@ partial class App
         popup.SetNotes(autoUnset && !auto ? "Off until you've used these on this PC once." : null, heldBackBy, string.Join(", ", pairs.Where(x => x.Paired || x.Mac == mac).Select(TitleOf)));
         string h = TwoHost || linkedHere ? OtherHost() : null; HostDevice hd;
         popup.PrimaryLabel = h != null && Connected && hosts.TryGetValue(h, out hd) && (hd.Name != "" || hd.Kind != "") ? "Send back to " + (hd.Name != "" ? hd.Name : hd.Kind) : bt == Bt.Off && !Connected ? "Turn on Bluetooth" : null;
-        popup.SetOptions(popUps, earPause, AirPodsMicOnCalls, squeezeMute, trayBattery, updates == 1, serviceUp);
+        popup.MicClear = MicPossible && link != null && link.Up; popup.MicNeedsFFmpeg = link != null && link.Up && MicModels.Contains(model) && Usbip != null && Decoder == null; popup.SetOptions(popUps, earPause, popup.MicClear ? clearMic : AirPodsMicOnCalls, squeezeMute, trayBattery, updates == 1, serviceUp);
         if (popup.DevicesShown) ShowDevices();
     }
 
@@ -1817,7 +1818,7 @@ partial class App
         menu.Items.Add("Settings\u2026", null, (s, e) => { RenderPopup(); popup.ShowSettings(); });
         menu.Items.Add("Report a problem\u2026", null, (s, e) => ShowReport());
         menu.Items.Add(new WF.ToolStripSeparator());
-        menu.Items.Add("Quit", null, (s, e) => { quitting = true; tray.Visible = false; StopSqueeze("PodPC closed"); EndHush("PodPC closed"); EndConnectMute(); if (AudioActivity.IsDucked) AudioActivity.Unduck(DuckPath); try { watcher.Stop(); } catch { } Application.Current.Shutdown(); });
+        menu.Items.Add("Quit", null, (s, e) => { quitting = true; tray.Visible = false; StopSqueeze("PodPC closed"); UnplugMic(""); EndHush("PodPC closed"); EndConnectMute(); if (AudioActivity.IsDucked) AudioActivity.Unduck(DuckPath); try { watcher.Stop(); } catch { } Application.Current.Shutdown(); });
         menu.Opening += (s, e) =>
         {
             move.Text = Connected ? popup.PrimaryLabel ?? "Send back to iPhone" : "Use on this PC";

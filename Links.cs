@@ -4,6 +4,7 @@
 //   Apple devices ("Sam's iPhone"), unless you've named it under Known devices. The name stays on this PC, and is left out
 //   of the log and of problem reports.
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -43,6 +44,27 @@ partial class App
     {
         string has = type > 0 && sourceHere == here ? (type == 1 ? "On a call" : "Playing") : "Ready to play";
         pc = here ? has : "Connected"; other = here ? "Connected" : has;
+    }
+
+    // The AirPods don't always say so when the other device goes. But they broadcast how many are connected, and if that's one
+    // while they're linked to this PC, it's this PC: there's nobody to ask for the sound, or to give it back to.
+    // (29 December 2026: PodPC went on asking an iPhone that had left, and held the music back while it waited.)
+    DateTime aloneSince = DateTime.MinValue, linkOpenAt = DateTime.MinValue;
+    internal static bool OnlyUs(bool open, int conn, double heardAgo, bool thinksOtherwise) { return open && conn >= 4 && conn <= 7 && heardAgo < 6 && thinksOtherwise; }
+    void AloneTick(DateTime now)
+    {
+        bool open = link != null && link.AapOpen; if (!open) linkOpenAt = DateTime.MinValue; else if (linkOpenAt == DateTime.MinValue) linkOpenAt = now;
+        bool only = OnlyUs(open, mine == null ? 0 : mine.Conn, mine == null ? 99 : (now - mine.At).TotalSeconds, aap.OwnsConnection == 0 || OtherHost() != null);
+        if (!only || selfMac == null || (now - linkOpenAt).TotalSeconds < 6) { aloneSince = DateTime.MinValue; return; }
+        if (aloneSince == DateTime.MinValue) aloneSince = now;
+        if ((now - aloneSince).TotalSeconds < 3) return;
+        aloneSince = DateTime.MinValue; bool away = aap.OwnsConnection == 0;
+        Log("only this PC is connected to the AirPods" + (away ? ": the sound is here" : ""));
+        aap.Connected = new List<string> { selfMac }; greetedHosts.Clear();
+        if (aap.AudioSourceMac != selfMac) { aap.AudioSourceMac = null; aap.AudioSourceType = 0; }
+        if (away) { aap.OwnsConnection = 1; EndTake(); }
+        OnRouteToPc();                                  // also if the sound had already been moved off them
+        if (popup.IsVisible) RenderPopup();
     }
 
     string LinkTitle(string m)

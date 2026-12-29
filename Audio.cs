@@ -125,6 +125,23 @@ static class AudioRouting
         return ids;
     }
 
+    // The microphone with this in its name, or null.
+    public static string CaptureNamed(string part)
+    {
+        try
+        {
+            IMMDeviceCollection col; En().EnumAudioEndpoints(1, 1, out col); int n; col.GetCount(out n);
+            for (int i = 0; i < n; i++)
+            {
+                IMMDevice d; col.Item(i, out d); IPropertyStore ps; d.OpenPropertyStore(0, out ps);
+                var k = PKEY_FriendlyName; PROPVARIANT v; ps.GetValue(ref k, out v);
+                if (v.vt == 31 && Marshal.PtrToStringUni(v.p).Contains(part)) { string id; d.GetId(out id); return id; }
+            }
+        }
+        catch { }
+        return null;
+    }
+
     // A microphone that isn't the AirPods'. If that can't be told, yes: it's the gentler answer.
     public static bool OtherMicrophone(Guid container)
     {

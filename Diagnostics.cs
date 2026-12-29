@@ -28,7 +28,7 @@ using System.Windows.Threading;
 [assembly: System.Reflection.AssemblyCompany("jallkay")]
 [assembly: System.Reflection.AssemblyDescription("AirPods switching between iPhone and Windows. Open source: https://github.com/jallkay/PodPC")]
 [assembly: System.Reflection.AssemblyCopyright("MIT License")]
-[assembly: System.Reflection.AssemblyVersion("0.13.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.14.0.0")]
 
 partial class App
 {

@@ -12,7 +12,7 @@ using System.Runtime.InteropServices;
 [assembly: System.Reflection.AssemblyCompany("jallkay")]
 [assembly: System.Reflection.AssemblyDescription("Turns the AirPods microphone on or off. Open source: https://github.com/jallkay/PodPC")]
 [assembly: System.Reflection.AssemblyCopyright("MIT License")]
-[assembly: System.Reflection.AssemblyVersion("0.13.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.14.0.0")]
 
 static class Hfp
 {
