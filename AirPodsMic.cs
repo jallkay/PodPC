@@ -2,7 +2,7 @@
 //   While the AirPods are linked to this PC, the microphone in PodMic.cs is plugged in and made Windows' default. It only
 //   listens while a program has it open. Needs the hand-over service (which also brings usbip-win2), AirPods that send their
 //   voice this way (Pro 2 and later, 4 and 5, Max 2), and FFmpeg to decode it; without any one of those, calls use this PC's
-//   microphone. FFmpeg isn't part of PodPC: it's a separate program, used if it's installed (winget install Gyan.FFmpeg).
+//   microphone. FFmpeg isn't part of PodPC: it's a separate program, used if it's installed (setup offers it, or: winget install Gyan.FFmpeg.Essentials).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -33,8 +33,8 @@ partial class App
             {
                 var places = new List<string> { dir }; places.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'));
                 micDecoder = places.Where(d => d.Trim() != "").Select(d => { try { return Path.Combine(d.Trim(), "ffmpeg.exe"); } catch { return ""; } }).FirstOrDefault(f => f != "" && File.Exists(f) && new FileInfo(f).Length > 0);
-                string w = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft\\WinGet\\Packages");
-                if (micDecoder == null && Directory.Exists(w)) micDecoder = Directory.GetDirectories(w, "Gyan.FFmpeg*").SelectMany(d => Directory.GetFiles(d, "ffmpeg.exe", SearchOption.AllDirectories)).FirstOrDefault();
+                foreach (string w in new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft\\WinGet\\Packages"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinGet\\Packages") })
+                    if (micDecoder == null && Directory.Exists(w)) micDecoder = Directory.GetDirectories(w, "Gyan.FFmpeg*").SelectMany(d => Directory.GetFiles(d, "ffmpeg.exe", SearchOption.AllDirectories)).FirstOrDefault();
             }
             catch { }
             return micDecoder;

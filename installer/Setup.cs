@@ -43,11 +43,11 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("jallkay")]
 [assembly: AssemblyDescription("Open source: https://github.com/jallkay/PodPC")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("0.14.0.0")]
+[assembly: AssemblyVersion("0.14.1.0")]
 
 static class SetupInfo
 {
-    public const string Version = "0.14.0";
+    public const string Version = "0.14.1";
     public const string Product = "PodPC";
     public const string Publisher = "jallkay";
     public const string Url = "https://github.com/jallkay/PodPC";
@@ -211,6 +211,37 @@ static class Probe
 }
 
 // ------------------------------------------------------------------ helpers
+// FFmpeg decodes the AirPods' microphone. It isn't part of PodPC: winget gets it from its own makers, for this user only.
+static class FFmpeg
+{
+    const string Id = "Gyan.FFmpeg.Essentials";
+    static readonly string[] Models = { "2014", "2024", "2027", "2019", "201B", "2030", "2036", "202D" };      // the same list as in AirPodsMic.cs
+    public static bool Helps(string model) { return Array.IndexOf(Models, (model ?? "").ToUpperInvariant()) >= 0; }
+    public static bool Present()
+    {
+        try
+        {
+            foreach (string d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
+                try { if (d.Trim() != "" && File.Exists(Path.Combine(d.Trim(), "ffmpeg.exe"))) return true; } catch { }
+            foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + "\\Microsoft\\WinGet\\Packages", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + "\\WinGet\\Packages" })
+                if (Directory.Exists(root) && Directory.GetDirectories(root, "Gyan.FFmpeg*").Any(d => Directory.GetFiles(d, "ffmpeg.exe", SearchOption.AllDirectories).Length > 0)) return true;
+        }
+        catch { }
+        return false;
+    }
+    // null: it's there now; otherwise what went wrong
+    public static string Get()
+    {
+        if (Present()) return null;
+        string o; int r;
+        try { r = Run.Capture("winget.exe", "install --id " + Id + " --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", out o, 900000); }
+        catch (Exception e) { o = e.Message; r = -2; }
+        if (Present()) return null;
+        var lines = o.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 3 && !l.Contains("\u2588") && !l.Contains("\u2592")).ToArray();
+        return "winget " + r + ": " + string.Join(" ", lines.Skip(Math.Max(0, lines.Length - 3)));
+    }
+}
+
 static class Run
 {
     public static int Quiet(string exe, string args)
@@ -475,6 +506,7 @@ class SetupForm : Form
 {
     readonly Label podsLabel = new Label(), btLabel = new Label(), status = new Label();
     readonly ComboBox podsBox = new ComboBox(), colourBox = new ComboBox();
+    readonly CheckBox voice = new CheckBox { Checked = true }; bool ffmpegHere;      // the AirPods' microphone with full sound
     static readonly string[] Colours = { "(PRODUCT)RED", "Midnight", "Starlight", "Blue", "Purple", "Orange", "Silver", "Space Gray", "Sky Blue", "Green", "Pink" };
     readonly LinkLabel pairLink = new LinkLabel();
     readonly CheckBox startup = new CheckBox(), mic = new CheckBox(), proxy = new CheckBox();
@@ -493,7 +525,7 @@ class SetupForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.White; Font = Body;
         AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96f, 96f);
-        ClientSize = new Size(560, 520);
+        ClientSize = new Size(560, 556);
         try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
 
         int x = 28, w = 504, y = 24;
@@ -521,12 +553,14 @@ class SetupForm : Form
         proxy.Text = "Mac-style hand-over: \u201CMoved to Mac\u201D, noise control, faster switching";
         proxy.SetBounds(x, y, w, 26); Add(proxy); y += 28;
         proxyNote.SetBounds(x + 20, y, w - 20, 74); proxyNote.Font = Small; proxyNote.ForeColor = Color.FromArgb(95, 95, 105); Add(proxyNote); y += 80;
-        btLabel.SetBounds(x + 20, y, w - 20, 20); btLabel.Font = Small; Add(btLabel); y += 30;
+        btLabel.SetBounds(x + 20, y, w - 20, 20); btLabel.Font = Small; Add(btLabel); y += 28;
+        voice.SetBounds(x + 20, y, w - 20, 26); Add(voice); y += 34;
+        podsBox.SelectedIndexChanged += delegate { UpdateNotes(); };
 
         status.SetBounds(x, y, w, 64); status.ForeColor = Color.FromArgb(40, 40, 48); Add(status);
 
-        close.Text = "Cancel"; close.SetBounds(560 - 28 - 110, 520 - 24 - 34, 110, 34); close.Click += delegate { if (!busy) Close(); }; Add(close);
-        install.Text = "Install"; install.SetBounds(560 - 28 - 110 - 10 - 130, 520 - 24 - 34, 130, 34); install.Click += delegate { Start(); }; Add(install);
+        close.Text = "Cancel"; close.SetBounds(560 - 28 - 110, 556 - 24 - 34, 110, 34); close.Click += delegate { if (!busy) Close(); }; Add(close);
+        install.Text = "Install"; install.SetBounds(560 - 28 - 110 - 10 - 130, 556 - 24 - 34, 130, 34); install.Click += delegate { Start(); }; Add(install);
         AcceptButton = install; CancelButton = close;
 
         mic.CheckedChanged += delegate { UpdateNotes(); };
@@ -555,6 +589,7 @@ class SetupForm : Form
             podsBox.Visible = false; pairLink.Visible = true;
         }
 
+        ffmpegHere = FFmpeg.Present();
         serviceInstalled = Probe.ServiceInstalled() || Probe.ServiceExists(SetupInfo.OldServiceName);
         bool tested, usb;
         string vendor = Probe.BluetoothVendor(out tested, out usb);
@@ -586,6 +621,9 @@ class SetupForm : Form
     {
         proxyNote.Text = "Runs your Bluetooth adapter through a small local proxy so Windows can talk to the AirPods in Apple's own protocol. "
             + "Installs usbip-win2 (open source) and a Windows service. Its drivers are signed by Microsoft, so no Test Mode. Uninstalling puts your original Bluetooth driver back.";
+        var sel = podsBox.SelectedItem as PairedPods;
+        voice.Visible = sel == null || FFmpeg.Helps(sel.Model); voice.Enabled = !busy && proxy.Checked && proxy.Enabled;
+        voice.Text = ffmpegHere ? "AirPods microphone with full sound on calls" : "AirPods microphone with full sound on calls (gets FFmpeg, free, about 115 MB)";
         bool admin = mic.Checked || proxy.Checked || oldInstall;
         install.Text = admin ? "Install\u2026" : "Install";
         if (!busy && pods.Count > 0)
@@ -599,7 +637,7 @@ class SetupForm : Form
         if (busy || pods.Count == 0) return;
         var p = (PairedPods)podsBox.SelectedItem;
         if (p.IsMax) p.Colour = ((string)colourBox.SelectedItem).ToLowerInvariant().Replace("(product)", "").Replace(" ", "");
-        bool wantStartup = startup.Checked, wantMic = mic.Checked, wantProxy = proxy.Checked && proxy.Enabled, allowHid = false;
+        bool wantStartup = startup.Checked, wantMic = mic.Checked, wantProxy = proxy.Checked && proxy.Enabled, allowHid = false, wantVoice = voice.Checked && voice.Visible;
         if (wantProxy && !Probe.PeripheralsAllowed())
         {
             var hid = Probe.ClassicPeripherals();
@@ -647,6 +685,13 @@ class SetupForm : Form
                 Say("Installing PodPC\u2026");
                 Installer.InstallUser(p, wantStartup);
                 done.Insert(0, "PodPC installed");
+                if (wantVoice && wantProxy && done.Contains("Mac-style hand-over"))
+                {
+                    if (!FFmpeg.Present()) Say("Getting FFmpeg for the AirPods microphone, about 115 MB. This can take a few minutes\u2026");
+                    string no = FFmpeg.Get();
+                    if (no == null) done.Add("AirPods microphone with full sound");
+                    else problems.Add("FFmpeg couldn't be downloaded, so calls will use this PC's own microphone for now. Everything else works. Run setup again to retry, or open Terminal and run:\r\nwinget install Gyan.FFmpeg.Essentials\r\n\r\nDetails: " + no);
+                }
                 Installer.Launch(p);
                 Say(problems.Count == 0 ? "Done: " + string.Join(", ", done) + ".\r\nPodPC is in the system tray (click ^ by the clock if you can't see it)." : "Installed, with a problem:");
             }
@@ -743,9 +788,9 @@ static class Installer
         File.WriteAllLines(f, lines);
     }
 
-    // PodPCSetup --install --mac 001122334455 [--model 2027] [--colour red] [--no-startup] [--mic] [--handover [--allow-hid]] [--no-launch]
+    // PodPCSetup --install --mac 001122334455 [--model 2027] [--colour red] [--no-startup] [--mic] [--handover [--allow-hid]] [--ffmpeg] [--no-launch]
     // No window. Without --mac it starts with the pair the installed app uses, or the first paired AirPods. Exit code 0 = everything
-    // installed; 3 = no AirPods found; 4 = permission declined; 22 = a Bluetooth controller or keyboard is paired and --allow-hid wasn't given; otherwise the admin step's code. With 4 or above the basic
+    // installed; 3 = no AirPods found; 4 = permission declined; 22 = a Bluetooth controller or keyboard is paired and --allow-hid wasn't given; 23 = all but FFmpeg; otherwise the admin step's code. With 4 or above the basic
     // app is still installed, except when upgrading from AirPodsBar: then nothing changes.
     public static int InstallQuiet(string[] args)
     {
@@ -777,6 +822,7 @@ static class Installer
             if (old && (rc == null || rc == 40 || rc == 41)) return result;     // nothing changed
         }
         InstallUser(p, !has("--no-startup"));
+        if (has("--ffmpeg")) { string no = FFmpeg.Get(); if (no != null) { try { File.WriteAllText(Path.Combine(SetupInfo.AppDir, "ffmpeg-setup.txt"), no); } catch { } if (result == 0) result = 23; } }
         if (!has("--no-launch")) Launch(p);
         return result;
     }

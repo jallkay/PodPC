@@ -10,7 +10,7 @@ $arp = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PodPC'
 $script:bad = 0
 function Check($what, $ok) { if ($ok) { "  ok    $what" } else { "  FAIL  $what"; $script:bad++ } }
 # the real download, unattended; its exit code is the setup program's own
-function Invoke-Setup($a) { $p = Start-Process $Setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /ARGS=`"$a`"" -PassThru; if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "setup hung: $a" }; $p.ExitCode }
+function Invoke-Setup($a, $ms = 120000) { $p = Start-Process $Setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /ARGS=`"$a`"" -PassThru; if (-not $p.WaitForExit($ms)) { $p.Kill(); throw "setup hung: $a" }; $p.ExitCode }
 function Test-Task($t) { $ErrorActionPreference = 'Continue'; schtasks.exe /query /tn $t 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 
 '== lay down the old AirPodsBar'
@@ -53,6 +53,14 @@ if (Test-Path "$app\podpc.log") { Get-Content "$app\podpc.log" -Tail 15 | ForEac
 $rc = Invoke-Setup '--install --mac 001122334455 --no-launch'
 Check "second install exit code 0 (got $rc)" ($rc -eq 0)
 Check 'colour still there, after the app has run' (Test-Colour)
+
+'== the decoder for the AirPods microphone'
+$rc = Invoke-Setup '--install --mac 001122334455 --no-launch --ffmpeg' 600000
+Check "setup with FFmpeg exit code 0 (got $rc)" ($rc -eq 0)
+if (Test-Path "$app\ffmpeg-setup.txt") { '        ' + (Get-Content "$app\ffmpeg-setup.txt" -Raw) }
+$p = Start-Process "$app\PodPC.exe" -ArgumentList '--decoder-check', "`"$env:TEMP\decoder.txt`"" -PassThru; [void]$p.WaitForExit(60000)
+$d = if (Test-Path "$env:TEMP\decoder.txt") { (Get-Content "$env:TEMP\decoder.txt") -join ' ' } else { 'nothing' }
+Check "PodPC finds it and it decodes the AirPods' format ($d)" ($d -like 'works*')
 
 '== uninstall'
 $p = Start-Process "$app\PodPCSetup.exe" -ArgumentList '--uninstall --quiet' -PassThru; [void]$p.WaitForExit(120000)

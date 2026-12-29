@@ -60,7 +60,7 @@ partial class Popup
         moreBack.Background = Neutral(); moreBack.BorderBrush = Rim(); ((TextBlock)moreBack.Child).Foreground = Fg; moreTitle.Foreground = Fg;
         moreGroup.Background = new SolidColorBrush(light ? Color.FromArgb(0x7A, 255, 255, 255) : Color.FromArgb(0x18, 255, 255, 255));
         foreach (var l in moreLines) l.Background = Track;
-        foreach (var o in OptionText) options[o[0]].Set(optionOn[o[0]], o[0] != "squeeze" || handOver, o[0] == "squeeze" && !handOver ? "Needs Mac-style hand-over. Run PodPC Setup to add it." : o[0] == "mic" && MicNeedsFFmpeg ? (optionOn["mic"] ? "The sound drops to call quality. " : "") + "Install FFmpeg to use it with full sound: see Calls on PodPC's website." : o[0] == "mic" && MicClear && optionOn["mic"] ? "Your voice goes through the AirPods, and the sound stays at full quality." : optionOn[o[0]] ? o[2] : o[3], Fg, Fg2, light, animate);
+        foreach (var o in OptionText) options[o[0]].Set(optionOn[o[0]], o[0] != "squeeze" || handOver, o[0] == "squeeze" && !handOver ? "Needs Mac-style hand-over. Run PodPC Setup to add it." : o[0] == "mic" && MicNeedsFFmpeg ? (optionOn["mic"] ? "The sound drops to call quality. " : "") + "Run PodPC Setup again and tick AirPods microphone to use it with full sound." : o[0] == "mic" && MicClear && optionOn["mic"] ? "Your voice goes through the AirPods, and the sound stays at full quality." : optionOn[o[0]] ? o[2] : o[3], Fg, Fg2, light, animate);
     }
 
     // The version in the corner of the settings; it turns into the way to a newer one.

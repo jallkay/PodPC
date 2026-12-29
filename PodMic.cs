@@ -249,6 +249,14 @@ sealed class MicCodec
             try { while (true) { int n = o.Read(b, have, b.Length - have); if (n <= 0) break; have += n; int c = have / 2; var s = new short[c]; Buffer.BlockCopy(b, 0, s, 0, c * 2); if ((have & 1) != 0) b[0] = b[have - 1]; have &= 1; for (int i = 0; i < c && skip > 0; i++, skip--) s[i] = 0; if (Sound != null) Sound(s, c); } } catch { }
         }) { IsBackground = true, Name = "mic-decoder", Priority = ThreadPriority.AboveNormal }.Start();
     }
+    // Does this FFmpeg understand the AirPods' format? Forty frames of silence should come back as sound. Null: yes.
+    public static string Check(string ffmpeg)
+    {
+        long got = 0; int loud = 0; var c = new MicCodec(); c.Sound += (s, n) => { for (int i = 0; i < n; i++) if (Math.Abs((int)s[i]) > 8) loud++; Interlocked.Add(ref got, n); };
+        try { c.Start(ffmpeg); for (int i = 0; i < 40; i++) c.Frame(new byte[70]); for (int i = 0; i < 100 && Interlocked.Read(ref got) < 36 * 480; i++) Thread.Sleep(100); }
+        catch (Exception ex) { return ex.Message; } finally { c.Stop(); }
+        return got < 36 * 480 ? "only " + got + " samples came back" : loud > 0 ? "silence came back as noise" : null;
+    }
     public void Frame(byte[] f) { try { var l = MkvFrame(Frames, f); to.Write(l, 0, l.Length); to.Flush(); Frames++; } catch { } }
     public void Stop() { try { to.Close(); } catch { } try { if (!p.WaitForExit(500)) p.Kill(); } catch { } }
 }

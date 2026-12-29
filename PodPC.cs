@@ -615,6 +615,8 @@ partial class App
         }
         int mt = Array.IndexOf(args, "--mic-test");         // debug: records 10 s of what the AirPods' microphone sends (see MicStream.cs)
         if (mt >= 0) { MicStream.Record(args[mt + 1], 10); return; }
+        int dc = Array.IndexOf(args, "--decoder-check");     // debug: which FFmpeg would be used, and whether it can decode the AirPods' voice
+        if (dc >= 0) { var d0 = new App().Decoder; System.IO.File.WriteAllText(args[dc + 1], d0 == null ? "none" : (MicCodec.Check(d0) ?? "works") + "\r\n" + System.IO.Path.GetFileName(d0)); return; }
         int fu = Array.IndexOf(args, "--find-unpaired");     // debug: 12 s of looking for devices that can be paired, nothing is paired
         if (fu >= 0)
         {
