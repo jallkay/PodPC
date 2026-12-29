@@ -28,6 +28,29 @@ sealed class UsbMicrophone
     [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms); [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
     void Say(string s) { if (Log != null) Log(s); }
 
+    // Asks usbip-win2 to plug this microphone in. Null: it's in.
+    static string Ask(string usbip, int port, string args, out int code)
+    {
+        var p = Process.Start(new ProcessStartInfo(usbip, "-t " + port + " attach " + args + " -r 127.0.0.1 -b " + BusId) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
+        string o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd(); if (!p.WaitForExit(15000)) { try { p.Kill(); } catch { } code = -1; return "timed out"; }
+        code = p.ExitCode; return o.Trim();
+    }
+    public static void Forget(string usbip, int port) { int c; try { Ask(usbip, port, "--stop", out c); } catch { } }
+    public string PlugIn(string usbip, int port, bool old)
+    {
+        int code; string o;
+        if (old) { Start(port); o = Ask(usbip, port, "--once --receive-mode low-latency", out code); return code == 0 ? null : o; }
+        // When a microphone goes, usbip-win2 keeps trying to bring it back by itself, and gets in the way of the next one.
+        Forget(usbip, port); Start(port); o = "";
+        for (int i = 0; i < 6 && !stop; i++)
+        {
+            o = Ask(usbip, port, "--once --receive-mode low-latency", out code); if (code == 0) return null;
+            for (int k = 0; k < 10; k++) { if (Attached) return null; Thread.Sleep(100); }      // its own attempt got here first: just as good
+            Forget(usbip, port);
+        }
+        return o;
+    }
+
     // ---------------------------------------------------------------- what kind of device it is
     static readonly byte[] Device = { 18, 1, 0x00, 0x02, 0, 0, 0, 64, 0x55, 0xF0, 0x0D, 0x50, 0x00, 0x01, 1, 2, 3, 1 };          // F055: the number open-source projects share
     internal static readonly byte[] Config = Join(

@@ -55,7 +55,7 @@ partial class App
         bool linked = link != null && link.AapOpen && linkedHere && bt == Bt.Ok;
         if (linked) micGoneAt = DateTime.MinValue; else if (micGoneAt == DateTime.MinValue) micGoneAt = now;
         int d = MicPlug(clearMic, MicPossible, linked, usbMic != null, micOpen, micGoneAt == DateTime.MinValue ? 0 : (now - micGoneAt).TotalSeconds);
-        if (d == 1 && (now - micTriedAt).TotalSeconds > 20) { micTriedAt = now; PlugMic(); }
+        if (d == 1 && (now - micTriedAt).TotalSeconds > 6) { micTriedAt = now; PlugMic(); }
         else if (d == -1) UnplugMic("the AirPods left");
         if (micOpen)
         {
@@ -74,10 +74,8 @@ partial class App
         {
             try
             {
-                m.Start(MicPort);
-                var p = Process.Start(new ProcessStartInfo(Usbip, "-t " + MicPort + " attach --once --receive-mode low-latency -r 127.0.0.1 -b " + UsbMicrophone.BusId) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
-                string o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd(); p.WaitForExit(15000);
-                if (p.ExitCode != 0) { Log("AirPods microphone: couldn't plug it in: " + o.Trim()); m.Stop(); if (usbMic == m) usbMic = null; return; }
+                string no = m.PlugIn(Usbip, MicPort, false);
+                if (no != null) { Log("AirPods microphone: couldn't plug it in: " + no); m.Stop(); if (usbMic == m) usbMic = null; return; }
                 for (int i = 0; i < 40 && usbMic == m; i++)
                 {
                     string id = AudioRouting.CaptureNamed("via PodPC");
@@ -94,7 +92,8 @@ partial class App
     {
         var m = usbMic; if (m == null) return; usbMic = null;
         if (micOpen) MicListening(m, false);
-        m.Stop(); if (why != "") Log("AirPods microphone unplugged: " + why);
+        m.Stop(); string us = Usbip; if (us != null) ThreadPool.QueueUserWorkItem(_ => { if (usbMic == null) UsbMicrophone.Forget(us, MicPort); });
+        if (why != "") Log("AirPods microphone unplugged: " + why);
     }
 
     void OnMicFrame(byte[] f)

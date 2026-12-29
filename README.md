@@ -233,7 +233,7 @@ microphone, and changes between them when an app opens the mic. PodPC keeps that
 
 **To use the AirPods' microphone with full sound,** you need the proxy, AirPods Pro 2 or later, AirPods 4 or 5, or AirPods Max 2,
 and FFmpeg, which setup downloads if you keep that box ticked (free, about 115 MB). PodPC then adds a microphone called **AirPods via PodPC**. Choose it in your call app,
-with your AirPods' **Headphones** as the speaker. It's new, and tested so far with AirPods Pro 3 in Zoom.
+with your AirPods' **Headphones** as the speaker. It's new, and tested so far with AirPods Pro 3 in Zoom, including a 32-minute call.
 [Step by step](https://jallkay.github.io/PodPC/airpods-zoom-teams-calls-windows.html).
 
 Without those, calls use your PC's own microphone, and what you hear still stays clear.
@@ -304,7 +304,7 @@ The log is `podpc.log`, in the same folder.
 
 - Calls are only lightly tested with the proxy installed: a short Zoom call worked, but long calls and
   other call apps haven't been tried.
-- The AirPods' microphone with full sound is new: tested with AirPods Pro 3 in Zoom, for up to two minutes at a time.
+- The AirPods' microphone with full sound is new: tested with AirPods Pro 3 on one Intel laptop, in Zoom, for calls of up to 32 minutes.
 - The iPhone banner says "Mac" (see the FAQ).
 - One Bluetooth adapter at a time for the proxy, and only a whole USB device, not one function of a
   composite device.

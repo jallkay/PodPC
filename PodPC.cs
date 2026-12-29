@@ -615,6 +615,19 @@ partial class App
         }
         int mt = Array.IndexOf(args, "--mic-test");         // debug: records 10 s of what the AirPods' microphone sends (see MicStream.cs)
         if (mt >= 0) { MicStream.Record(args[mt + 1], 10); return; }
+        int my = Array.IndexOf(args, "--mic-cycle");         // debug: plugs the microphone in and out: <log> <times> <seconds between> [old]
+        if (my >= 0)
+        {
+            string us = Usbip; int times = int.Parse(args[my + 2]); double pause = double.Parse(args[my + 3], System.Globalization.CultureInfo.InvariantCulture);
+            for (int i = 0; i < times; i++)
+            {
+                var m = new UsbMicrophone(); var w = System.Diagnostics.Stopwatch.StartNew(); string no = m.PlugIn(us, MicPort, args.Length > my + 4); long plugged = w.ElapsedMilliseconds; string id = null;
+                while (no == null && id == null && w.ElapsedMilliseconds < 8000) { id = AudioRouting.CaptureNamed("via PodPC"); if (id == null) System.Threading.Thread.Sleep(50); }
+                System.IO.File.AppendAllText(args[my + 1], (i + 1) + ": " + (no ?? "in after " + plugged + " ms, usable after " + (id == null ? "never" : w.ElapsedMilliseconds + " ms")) + "\r\n");
+                System.Threading.Thread.Sleep(1500); m.Stop(); if (args.Length <= my + 4) UsbMicrophone.Forget(us, MicPort); System.Threading.Thread.Sleep((int)(pause * 1000));
+            }
+            return;
+        }
         int dc = Array.IndexOf(args, "--decoder-check");     // debug: which FFmpeg would be used, and whether it can decode the AirPods' voice
         if (dc >= 0) { var d0 = new App().Decoder; System.IO.File.WriteAllText(args[dc + 1], d0 == null ? "none" : (MicCodec.Check(d0) ?? "works") + "\r\n" + System.IO.Path.GetFileName(d0)); return; }
         int fu = Array.IndexOf(args, "--find-unpaired");     // debug: 12 s of looking for devices that can be paired, nothing is paired

@@ -43,11 +43,11 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("jallkay")]
 [assembly: AssemblyDescription("Open source: https://github.com/jallkay/PodPC")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("0.14.1.0")]
+[assembly: AssemblyVersion("0.14.2.0")]
 
 static class SetupInfo
 {
-    public const string Version = "0.14.1";
+    public const string Version = "0.14.2";
     public const string Product = "PodPC";
     public const string Publisher = "jallkay";
     public const string Url = "https://github.com/jallkay/PodPC";
