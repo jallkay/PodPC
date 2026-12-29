@@ -9,6 +9,7 @@ partial class App
     bool testing;
     static int RunSelfTest(string file)
     {
+        Popup.BusyForTest = false;
         var o = new System.Text.StringBuilder(); int bad = 0;
         Action<string, bool> ok = (what, good) => { o.AppendLine((good ? "ok    " : "FAIL  ") + what); if (!good) bad++; };
         var sent = new List<string>();
@@ -316,6 +317,19 @@ partial class App
             ok("picking a device: moves only if the sound isn't there already", !k1 && k2 && !k3 && k4);
         }
         ok("a ping that's over doesn't pull them across; a video does", !StillPlaying(1.5, 1.3, 1.5) && StillPlaying(1.6, 0, 1.5) && !StillPlaying(0.4, 0, 1.5) && StillPlaying(0.5, 0.1, 0.5));
+
+        // calls
+        ok("calls: this PC's microphone, unless you ask for the AirPods' or there's no other", !WantsAirPodsMic("auto", false, true) && WantsAirPodsMic("auto", true, true) && WantsAirPodsMic("auto", false, false) && !WantsAirPodsMic("off", true, false) && WantsAirPodsMic("on", false, true));
+        {
+            var a = two2(); a.hfKnown = true; a.hfWorked = true; a.pcMic = true; a.micCallApp = "Zoom"; var c0 = DateTime.Now; a.HandsFreeTick(c0, true); a.HandsFreeTick(c0.AddSeconds(5), true); bool left = !a.hfBusy; a.SetOption("mic", true); bool chosen = a.AirPodsMicOnCalls && a.micChosen; a.SetOption("mic", false); a.popup.Close();
+            ok("a Zoom call doesn't switch the AirPods to call mode by itself", left && chosen && !a.AirPodsMicOnCalls);
+        }
+        ok("silent AirPods are noticed, and nothing else is", SoundIsLost(true, true, false, 0, 0.1, 9) && !SoundIsLost(true, true, false, 2, 0.1, 9) && !SoundIsLost(true, true, false, -1, 0.1, 9) && !SoundIsLost(true, true, true, 0, 0.1, 9) && !SoundIsLost(false, true, false, 0, 0.1, 9) && !SoundIsLost(true, true, false, 0, 3, 9) && !SoundIsLost(true, true, false, 0, 0.1, 2));
+        {
+            var a = two2(); a.link.AapOpen = true; a.lastAapOpen = true; hostsAre(a, new[] { a.selfMac, PH2 }); says(a, 0x06, 1); a.podsActive = true; a.connectedAt = a.takeSentAt = DateTime.Now.AddMinutes(-1); a.aap.AudioSourceType = 0; int kicks = 0; a.stereoForTest = () => kicks++;
+            var c0 = DateTime.Now; for (double t = 0; t < 60; t += 0.5) { a.podsHeardAt = c0.AddSeconds(t); a.SilentTick(c0.AddSeconds(t), true); } int k1 = kicks; a.aap.AudioSourceType = 2; a.SilentTick(c0.AddSeconds(61), true); a.aap.AudioSourceType = 0;
+            a.podsHeardAt = c0.AddSeconds(62); a.SilentTick(c0.AddSeconds(62), true); a.SilentTick(c0.AddSeconds(66), true); a.popup.Close(); ok("starts the sound again twice at most, not for a pause: " + k1 + ", " + (kicks - k1), k1 == 2 && kicks == 2);
+        }
 
         // nothing out loud
         ok("hushes only when they're in your ears, elsewhere, and would come over", ShouldArm(true, true, false, false, true, 2, false) && !ShouldArm(false, true, false, false, true, 2, false) && !ShouldArm(true, true, true, false, true, 2, false)

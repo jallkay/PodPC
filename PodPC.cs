@@ -771,6 +771,7 @@ partial class App
                 else if (k == "report_dir") reportDir = v;
                 else if (k == "keys")
                     UnprotectKeys(v, out fpIrk, out fpEnc);
+                else if (k == "airpods_mic") micChosen = v == "1";
                 else if (k == "hands_free" && (v == "auto" || v == "on" || v == "off")) hfMode = v;
                 else if (k == "call_apps") MicUse.CallApps = v.ToLowerInvariant().Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
                 else if (k == "fingerprint")
@@ -789,7 +790,7 @@ partial class App
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "settings.txt"),
                 "mac=" + mac + "\r\npair=" + mac + "\r\nmodel=" + model.ToString("X4") + "\r\nauto=" + (auto ? "1" : "0") + "\r\nrelease_after=" + releaseAfter.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 (ignored.Count > 0 ? "\r\nignore=" + string.Join(",", ignored) : "") +
-                "\r\nmin_rssi=" + minRssi.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\r\near_pause=" + (earPause ? "1" : "0") + "\r\near_pause_mode=" + earPauseMode + "\r\ntray_battery=" + (trayBattery ? "1" : "0") + "\r\nhands_free=" + hfMode +
+                "\r\nmin_rssi=" + minRssi.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\r\near_pause=" + (earPause ? "1" : "0") + "\r\near_pause_mode=" + earPauseMode + "\r\ntray_battery=" + (trayBattery ? "1" : "0") + "\r\nhands_free=" + hfMode + "\r\nairpods_mic=" + (micChosen ? "1" : "0") +
                 "\r\nsmart=" + (smartSaved ? "1" : "0") + "\r\nsmart_next=" + (smartPending == null ? "" : smartPending.Value ? "1" : "0") + "\r\nsmart_was=" + smartWasMode + "," + smartWasVolume +
                 "\r\ncall_apps=" + string.Join(",", MicUse.CallApps) +
                 "\r\nfingerprint=" + fpL + "," + fpR + "," + fpAt.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + "," + fpC + "\r\nhandoff_name=" + handoffName + KeysLine() +
@@ -891,6 +892,7 @@ partial class App
                 try { c = devNode != 0 && Native.IsConnected(devNode); p = AudioActivity.Playing(threshold); pcAudible = p != null; }
                 catch (Exception ex) { Log("sense: " + ex.Message); }
                 try { string any; micCallApp = MicUse.CallAppInUse(out any); micAnyApp = any; } catch { }
+                try { CallSense(); } catch (Exception ex) { Log("calls: " + ex.Message); }
                 try { if (gen == pairGen) VolumeTick(); } catch (Exception ex) { Log("volume: " + ex.Message); }
                 try { KeepAwake(); } catch (Exception ex) { Log("keep awake: " + ex.Message); }
                 try { var ep0 = earPaused; if (ep0 != null) MediaCtl.DropUserChanged(ep0); var hp0 = handoffPaused; if (hp0 != null) MediaCtl.DropUserChanged(hp0); } catch { }
@@ -1314,7 +1316,7 @@ partial class App
         if (app != null) { if (micSince == null) micSince = now; lastMicCall = now; } else micSince = null;
         bool call = micSince != null && (now - micSince.Value).TotalSeconds >= 2;
         bool want = hfMode == "on" ||
-                    (hfMode == "auto" && ((call && connected) || (hfAutoOn && (now - lastMicCall).TotalSeconds < 30)));
+                    (hfMode == "auto" && AirPodsMicOnCalls && ((call && connected) || (hfAutoOn && (now - lastMicCall).TotalSeconds < 30)));
         if (!hfKnown || hfBusy || want == hfIsOn || (now - hfActionAt).TotalSeconds < (hfWorked ? 5 : 20)) return;   // back off only after a switch that failed
         hfBusy = true; hfActionAt = now;
         if (want) hfApp = app;
@@ -1459,6 +1461,7 @@ partial class App
         if (TwoHost) connected = connected && aap.OwnsConnection == 1;
         if (bt != Bt.Ok) connected = false;      // Windows goes on saying "connected" for a while after the adapter has gone
         HandsFreeTick(now, connected);
+        SilentTick(now, connected);
         SqueezeTick(now, connected);
         HushTick(now, connected, proc != null || soundSince != null);      // a video that starts with a moment's silence isn't a ping
         KeysTick(now);
@@ -1766,7 +1769,7 @@ partial class App
     {
         if (key == "popups") popUps = on;
         else if (key == "pause") earPause = on;
-        else if (key == "mic") { hfMode = on ? "auto" : "off"; hfActionAt = DateTime.MinValue; }
+        else if (key == "mic") { hfMode = on ? "auto" : "off"; micChosen = on; hfActionAt = DateTime.MinValue; }
         else if (key == "squeeze") { squeezeMute = on; if (!on) StopSqueeze("switched off"); }
         else if (key == "tray") { trayBattery = on; traySig = null; }
         else if (key == "updates") { SetUpdates(on); return; }
@@ -1786,7 +1789,7 @@ partial class App
         popup.SetNotes(autoUnset && !auto ? "Off until you've used these on this PC once." : null, heldBackBy, string.Join(", ", pairs.Where(x => x.Paired || x.Mac == mac).Select(TitleOf)));
         string h = TwoHost || linkedHere ? OtherHost() : null; HostDevice hd;
         popup.PrimaryLabel = h != null && Connected && hosts.TryGetValue(h, out hd) && (hd.Name != "" || hd.Kind != "") ? "Send back to " + (hd.Name != "" ? hd.Name : hd.Kind) : bt == Bt.Off && !Connected ? "Turn on Bluetooth" : null;
-        popup.SetOptions(popUps, earPause, hfMode != "off", squeezeMute, trayBattery, updates == 1, serviceUp);
+        popup.SetOptions(popUps, earPause, AirPodsMicOnCalls, squeezeMute, trayBattery, updates == 1, serviceUp);
         if (popup.DevicesShown) ShowDevices();
     }
 

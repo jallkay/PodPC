@@ -125,6 +125,24 @@ static class AudioRouting
         return ids;
     }
 
+    // A microphone that isn't the AirPods'. If that can't be told, yes: it's the gentler answer.
+    public static bool OtherMicrophone(Guid container)
+    {
+        try
+        {
+            IMMDeviceCollection col; En().EnumAudioEndpoints(1, 1, out col);
+            int n; col.GetCount(out n);
+            for (int i = 0; i < n; i++)
+            {
+                IMMDevice d; col.Item(i, out d); IPropertyStore ps; d.OpenPropertyStore(0, out ps);
+                var k = PKEY_ContainerId; PROPVARIANT v; ps.GetValue(ref k, out v);
+                if (v.vt != 72 || v.p == IntPtr.Zero || (Guid)Marshal.PtrToStructure(v.p, typeof(Guid)) != container) return true;
+            }
+            return false;
+        }
+        catch { return true; }
+    }
+
     // The AirPods' call endpoints, which only exist while hands-free is on and connected:
     // render = the "Headset" output, capture = the AirPods microphone. Told apart by form factor, because the
     // name ("... Hands-Free") is translated on some PCs and newer Windows leaves it out.

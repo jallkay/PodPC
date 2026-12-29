@@ -458,8 +458,10 @@ partial class Popup : Window
     // Full-screen game, video or presentation in front: don't pop up on our own (Windows' own
     // "busy" state, the same one that holds back notifications).
     [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+    internal static bool? BusyForTest;       // the self-tests mustn't depend on what's on the screen
     public static bool FullScreenBusy()
     {
+        if (BusyForTest != null) return BusyForTest.Value;
         int st; if (SHQueryUserNotificationState(out st) != 0) return false;
         return st == 2 || st == 3 || st == 4;     // QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE
     }

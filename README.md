@@ -7,7 +7,7 @@ back. PodPC makes AirPods work with Windows 11 the way they do with a Mac:
 - **Battery** for each AirPod and the case, as soon as you open it
 - **Pauses** when you take one out
 - **Noise Cancellation, Transparency and Adaptive** from your PC
-- **No more phone-quality sound:** the microphone is only on during calls
+- **No more phone-quality sound:** calls use your PC's own microphone, so everything you hear stays clear
 
 Free and open source. No Test Mode, and nothing to change in the BIOS.
 
@@ -47,7 +47,7 @@ PodPC fixes that.
 - **Smart listening** adapts to the noise around you, and turns the sound down while you talk.
 - **Pauses at once** when you take an AirPod out, and resumes when you put it back.
 - **Quiet switching.** Nothing blasts out of the laptop speakers while the AirPods come or go.
-- **Microphone only for calls** (Teams, Zoom, Meet, Discord...), so music keeps its full quality.
+- **Clear calls** (Teams, Zoom, Meet, Discord...): your PC's own microphone does the talking, so what you hear keeps its full quality.
 - **Several pairs,** each with its own name, battery and settings. PodPC follows the one you're using.
 - **Shortcuts:** "Use on this PC" on the card, **Ctrl+Alt+A**, the tray menu and the command line.
 
@@ -159,7 +159,7 @@ There are two, behind the gear on the card. PodPC works everything else out for 
 <p align="center"><img src="docs/images/popup-settings.png" width="420" alt="PodPC settings: Switch automatically and Smart listening"></p>
 
 **More options**, at the bottom of that page, has the few things some people want differently: cards that pop up by
-themselves, pausing when you take an AirPod out, using the PC's own microphone on calls (which keeps the sound at full
+themselves, pausing when you take an AirPod out, using the AirPods' microphone on calls (which drops the sound to phone
 quality), squeezing an AirPod to mute yourself on a call (with the proxy; new, so please say how it goes), the battery on the tray icon, and being told about updates.
 
 **Known devices**, on the same page, lists your AirPods and the iPhones, iPads and Macs they're shared with.
@@ -230,13 +230,13 @@ in Windows.
 
 ### Windows audio breaks when my AirPods switch to hands-free. Does this help?
 It's designed to avoid the switch that sets it off. Windows can use AirPods for good-quality stereo or for the
-microphone, and changes between them when an app opens the mic. PodPC keeps the microphone side turned off, turns it
-on when a call app is using the mic, and turns it off about 30 seconds after the call. During the call itself you
-still get Windows' normal call quality.
+microphone, and changes between them when an app opens the mic. PodPC keeps the microphone side turned off, so calls use
+your PC's own microphone and what you hear stays clear. In your call app, choose your AirPods' **Headphones** as the
+speaker, not Headset or Hands-Free.
 
-With the basic app this on/off switching has been tested. **With the optional proxy, a short Zoom call has
-worked, but long calls and other call apps haven't been tried.** If calls matter to you, start with the basic app, and please
-[report](../../issues) how they go.
+You can turn on **AirPods microphone on calls** under *More options*. PodPC then switches it on for the call and off about
+30 seconds afterwards, and you get Windows' phone quality meanwhile. **With the proxy that can sound poor**; a better way
+is being worked on.
 
 ### Does it do Spatial Audio?
 No. Apple renders Spatial Audio on the iPhone, iPad or Mac, not in the AirPods, so there's nothing for a PC to switch

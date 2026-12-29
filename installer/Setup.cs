@@ -43,11 +43,11 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("jallkay")]
 [assembly: AssemblyDescription("Open source: https://github.com/jallkay/PodPC")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("0.13.0.0")]
+[assembly: AssemblyVersion("0.13.1.0")]
 
 static class SetupInfo
 {
-    public const string Version = "0.13.0";
+    public const string Version = "0.13.1";
     public const string Product = "PodPC";
     public const string Publisher = "jallkay";
     public const string Url = "https://github.com/jallkay/PodPC";
@@ -517,7 +517,7 @@ class SetupForm : Form
         y += 44;
 
         startup.Text = "Start PodPC when I sign in"; startup.Checked = true; startup.SetBounds(x, y, w, 26); Add(startup); y += 32;
-        mic.Text = "Use the AirPods microphone for calls (Teams, Zoom, Discord...)"; mic.Checked = true; mic.SetBounds(x, y, w, 26); Add(mic); y += 32;
+        mic.Text = "Keep full sound quality on calls (Teams, Zoom, Discord...)"; mic.Checked = true; mic.SetBounds(x, y, w, 26); Add(mic); y += 32;
         proxy.Text = "Mac-style hand-over: \u201CMoved to Mac\u201D, noise control, faster switching";
         proxy.SetBounds(x, y, w, 26); Add(proxy); y += 28;
         proxyNote.SetBounds(x + 20, y, w - 20, 74); proxyNote.Font = Small; proxyNote.ForeColor = Color.FromArgb(95, 95, 105); Add(proxyNote); y += 80;
@@ -627,7 +627,7 @@ class SetupForm : Form
                 // app and service must stay together, because the new app can't talk to the old service.
                 if (wantMic || wantProxy || oldInstall)
                 {
-                    Say(wantProxy ? "Setting up Mac-style hand-over. Your Bluetooth devices will reconnect in a few seconds\u2026" : "Setting up the microphone\u2026");
+                    Say(wantProxy ? "Setting up Mac-style hand-over. Your Bluetooth devices will reconnect in a few seconds\u2026" : "Setting up sound for calls\u2026");
                     string sid;
                     using (var id = WindowsIdentity.GetCurrent()) sid = id.User.Value;
                     string a = "--admin --mac " + p.Mac + " --sid " + sid + (wantMic ? " --handsfree" : "") + (wantProxy ? " --proxy" + (allowHid ? " --allow-hid" : "") : "");
@@ -639,8 +639,8 @@ class SetupForm : Form
                         Say("Nothing was changed.");
                         return;
                     }
-                    if (rc == null) problems.Add("You declined the permission prompt, so the microphone and hand-over options weren't set up. Run setup again to add them.");
-                    else if (rc == 0) { if (wantMic) done.Add("microphone for calls"); if (wantProxy) done.Add("Mac-style hand-over"); }
+                    if (rc == null) problems.Add("You declined the permission prompt, so the call sound and hand-over options weren't set up. Run setup again to add them.");
+                    else if (rc == 0) { if (wantMic) done.Add("clear sound on calls"); if (wantProxy) done.Add("Mac-style hand-over"); }
                     else problems.Add(AdminProblem(rc.Value) + "\r\n\r\nDetails:\r\n" + Run.AdminLogTail(12));
                 }
 
@@ -665,7 +665,7 @@ class SetupForm : Form
     {
         switch (rc)
         {
-            case 10: return "The microphone option couldn't be set up.";
+            case 10: return "The call sound option couldn't be set up.";
             case 20: return "usbip-win2 couldn't be installed automatically. Install it from https://github.com/vadimgrn/usbip-win2/releases, then run setup again.";
             case 21: return "The hand-over service couldn't start. Your Bluetooth has been put back as it was. The details below will help if you report it on GitHub.";
             case 22: return "The hand-over wasn't set up: a Bluetooth controller, keyboard or mouse is paired, and Windows may forget it if it's switched off when the hand-over starts. Switch it on, then run setup again and choose Yes when it asks. Nothing was changed.";
