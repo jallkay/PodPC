@@ -3,7 +3,7 @@
 ;
 ; Unattended:  PodPCSetup.exe /VERYSILENT /ARGS="--install --mic --handover"   (options: see README)
 
-#define Version "0.14.2"
+#define Version "0.14.3"
 
 [Setup]
 AppId=PodPC-setup

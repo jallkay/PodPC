@@ -332,6 +332,7 @@ partial class App
     double TakeDelay(DateTime now)
     {
         bool phonePlaying = aap.AudioSourceType > 0 && aap.AudioSourceMac != selfMac;
+        if (aimed && !phonePlaying) return Math.Min(takeAfter, 0.2);        // it's already going to the AirPods
         return (now - quietGaveAt).TotalSeconds < 120 && !phonePlaying ? Math.Min(takeAfter, 0.5) : takeAfter;
     }
     void QuietTick(DateTime now, bool here, bool playing, bool busy)
@@ -391,7 +392,8 @@ partial class App
             return false;
         }
         string target = OtherHost();
-        takeSentAt = DateTime.Now;
+        takeSentAt = DateTime.Now; bool ready = aimed;
+        quickBack = ready && why == "auto" && (DateTime.Now - quietGaveAt).TotalMinutes < 15;
         relayedTo = null;          // every press tells the other host again
         AdoptHush();
         Log("taking the audio route (" + why + ")" + (target == null ? "" : " from " + HostName(target)));
@@ -422,7 +424,7 @@ partial class App
                 string n0; var p0 = MediaCtl.PausePlaying(out n0);
                 if (p0.Count > 0) Log("paused " + n0 + " while switching");
             }
-            else if (resumeOnConnect == null)
+            else if (resumeOnConnect == null && !ready)      // already on the AirPods: nothing to hold back, it just carries on
             {
                 string n; var p = MediaCtl.PausePlaying(out n);
                 if (p.Count > 0) { resumeOnConnect = p; resumeSetAt = DateTime.Now; }
@@ -445,7 +447,7 @@ partial class App
         Task.Run(() =>
         {
             if (pause) Away("handing the AirPods back");
-            MoveOutputOffAirPods();
+            if (!AimNow(DateTime.Now)) MoveOutputOffAirPods();
             link.Send(AapPackets.OwnsConnection(false));
         });
         return true;
@@ -485,7 +487,7 @@ partial class App
     {
         if ((DateTime.Now - releaseSentAt).TotalSeconds < 5) { RefreshTray(); RenderPopup(); return; }   // our own release
         eventMsg = "Moved to " + HostName(OtherHost()).Replace("your ", ""); eventUntil = DateTime.Now.AddSeconds(5);
-        Task.Run(() => { Away("AirPods moved to " + HostName(OtherHost())); MoveOutputOffAirPods(); });
+        Task.Run(() => { Away("AirPods moved to " + HostName(OtherHost())); if (!AimNow(DateTime.Now)) MoveOutputOffAirPods(); });
         if (popup.Phase == 1) SetConnPhase(0);
         RefreshTray(); RenderPopup(); popup.ShowNear(false, 5);
     }

@@ -9,6 +9,6 @@ set W=%WINDIR%\System32\WinMetadata
  /r:"%W%\Windows.Foundation.winmd" /r:"%W%\Windows.Devices.winmd" /r:"%W%\Windows.Storage.winmd" /r:"%W%\Windows.Media.winmd" ^
  /r:"%F%\System.Runtime.WindowsRuntime.dll" /r:"%F%\System.Runtime.dll" /r:"%F%\System.Runtime.InteropServices.WindowsRuntime.dll" ^
  /r:"%F%\System.IO.Compression.dll" /r:"%F%\System.Management.dll" /r:"%F%\System.ServiceProcess.dll" ^
- PodPC.cs AppAap.cs Aap.cs Glass.cs Audio.cs Diagnostics.cs Devices.cs DevicesPage.cs NewPods.cs NewPage.cs MorePage.cs Access.cs Updates.cs Comfort.cs MicStream.cs Pods.cs Hush.cs Links.cs Calls.cs PodMic.cs AirPodsMic.cs MicTests.cs SelfTest.cs
+ PodPC.cs AppAap.cs Aap.cs Glass.cs Audio.cs Diagnostics.cs Devices.cs DevicesPage.cs NewPods.cs NewPage.cs MorePage.cs Access.cs Updates.cs Comfort.cs MicStream.cs Pods.cs Hush.cs Links.cs Calls.cs PodMic.cs AirPodsMic.cs Aim.cs MicTests.cs SelfTest.cs
 if errorlevel 1 exit /b 1
 "%F%\csc.exe" /nologo /platform:x64 /optimize /out:hfp.exe hfp.cs

@@ -23,6 +23,7 @@ partial class Popup
         new[] { "popups", "Pop up by itself", "A card for battery, cases and switching.", "Only when you click the tray icon." },
         new[] { "pause", "Pause when you take one out", "And carry on when it's back in.", "Keeps playing." },
         new[] { "mic", "AirPods microphone on calls", "Your voice goes through the AirPods, and the sound drops to call quality.", "Calls use this PC's own microphone, so everything stays at full quality." },
+        new[] { "quiet", "Quiet speakers", "This PC's speakers stay off while you wear your AirPods nearby.", "Sounds can play out loud before your AirPods take over." },
         new[] { "squeeze", "Squeeze to mute on calls", "Squeeze once to mute the microphone, and again to unmute.", "A squeeze does what it always does." },
         new[] { "tray", "Battery on the tray icon", "Shows the lower of the two.", "Shows two AirPods." },
         new[] { "updates", "Tell me about updates", "Asks GitHub once a day. Never installs anything.", "PodPC doesn't go online." } };
@@ -53,6 +54,7 @@ partial class Popup
         UpdateMore(page == 4);
     }
 
+    public void SetQuiet(bool on) { optionOn["quiet"] = on; }
     bool handOver = true; public bool MicClear, MicNeedsFFmpeg;
     void UpdateMore(bool animate)
     {

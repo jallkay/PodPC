@@ -786,6 +786,7 @@ partial class App
                 else if (k == "report_dir") reportDir = v;
                 else if (k == "keys")
                     UnprotectKeys(v, out fpIrk, out fpEnc);
+                else if (k == "quiet_speakers") quietSpeakers = v != "0";
                 else if (k == "clear_mic") clearMic = v != "0";
                 else if (k == "airpods_mic") micChosen = v == "1";
                 else if (k == "hands_free" && (v == "auto" || v == "on" || v == "off")) hfMode = v;
@@ -806,7 +807,7 @@ partial class App
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "settings.txt"),
                 "mac=" + mac + "\r\npair=" + mac + "\r\nmodel=" + model.ToString("X4") + "\r\nauto=" + (auto ? "1" : "0") + "\r\nrelease_after=" + releaseAfter.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 (ignored.Count > 0 ? "\r\nignore=" + string.Join(",", ignored) : "") +
-                "\r\nmin_rssi=" + minRssi.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\r\near_pause=" + (earPause ? "1" : "0") + "\r\near_pause_mode=" + earPauseMode + "\r\ntray_battery=" + (trayBattery ? "1" : "0") + "\r\nhands_free=" + hfMode + "\r\nclear_mic=" + (clearMic ? "1" : "0") + "\r\nairpods_mic=" + (micChosen ? "1" : "0") +
+                "\r\nmin_rssi=" + minRssi.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\r\near_pause=" + (earPause ? "1" : "0") + "\r\near_pause_mode=" + earPauseMode + "\r\ntray_battery=" + (trayBattery ? "1" : "0") + "\r\nhands_free=" + hfMode + "\r\nquiet_speakers=" + (quietSpeakers ? "1" : "0") + "\r\nclear_mic=" + (clearMic ? "1" : "0") + "\r\nairpods_mic=" + (micChosen ? "1" : "0") +
                 "\r\nsmart=" + (smartSaved ? "1" : "0") + "\r\nsmart_next=" + (smartPending == null ? "" : smartPending.Value ? "1" : "0") + "\r\nsmart_was=" + smartWasMode + "," + smartWasVolume +
                 "\r\ncall_apps=" + string.Join(",", MicUse.CallApps) +
                 "\r\nfingerprint=" + fpL + "," + fpR + "," + fpAt.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + "," + fpC + "\r\nhandoff_name=" + handoffName + KeysLine() +
@@ -908,6 +909,7 @@ partial class App
                 try { c = devNode != 0 && Native.IsConnected(devNode); p = AudioActivity.Playing(threshold); pcAudible = p != null; }
                 catch (Exception ex) { Log("sense: " + ex.Message); }
                 try { string any; micCallApp = MicUse.CallAppInUse(out any); micAnyApp = any; } catch { }
+                try { AimSense(); } catch (Exception ex) { Log("aim: " + ex.Message); }
                 try { CallSense(); } catch (Exception ex) { Log("calls: " + ex.Message); }
                 try { if (gen == pairGen) VolumeTick(); } catch (Exception ex) { Log("volume: " + ex.Message); }
                 try { KeepAwake(); } catch (Exception ex) { Log("keep awake: " + ex.Message); }
@@ -1526,7 +1528,7 @@ partial class App
                 Log("AirPods connected to PC" + (unsolicited ? " (on their own)" : ""));
                 anchorUntil = now.AddSeconds(10);
                 if (!podsActive && !TwoHost) { System.Threading.ThreadPool.QueueUserWorkItem(_ => BeginConnectMute()); SetConnPhase(1); }
-                Notify(true);
+                if (quickBack) { quickBack = false; RefreshTray(); if (popup.IsVisible) RenderPopup(); } else Notify(true);      // back after a pause: no card
             }
             else
             {
@@ -1776,7 +1778,7 @@ partial class App
         if (!fresh) { text = "Not nearby"; dot = Color.FromRgb(142, 142, 147); return; }
         if (mine.BothInCase) { text = OverEar ? "In Smart Case" : mine.LidOpen ? "In case \u00B7 lid open" : "In case"; dot = Color.FromRgb(142, 142, 147); return; }
         if (mine.OnCall) { text = "On a call on your iPhone"; dot = Color.FromRgb(52, 199, 89); return; }
-        if (mine.AnyInEar) { text = (mine.Music ? "Playing on " : "On ") + other; dot = Color.FromRgb(0, 122, 255); return; }
+        if (mine.AnyInEar) { text = (mine.Music ? "Playing on " : "On ") + other + (hushed != null ? " \u00B7 PC speakers off" : ""); dot = Color.FromRgb(0, 122, 255); return; }
         text = OverEar ? "Nearby, not being worn" : "Nearby, not in ear"; dot = Color.FromRgb(142, 142, 147);
     }
 
@@ -1786,6 +1788,7 @@ partial class App
         if (key == "popups") popUps = on;
         else if (key == "pause") earPause = on;
         else if (key == "mic") { hfMode = on ? "auto" : "off"; micChosen = on; clearMic = on; hfActionAt = DateTime.MinValue; }
+        else if (key == "quiet") quietSpeakers = on;
         else if (key == "squeeze") { squeezeMute = on; if (!on) StopSqueeze("switched off"); }
         else if (key == "tray") { trayBattery = on; traySig = null; }
         else if (key == "updates") { SetUpdates(on); return; }
@@ -1805,7 +1808,7 @@ partial class App
         popup.SetNotes(autoUnset && !auto ? "Off until you've used these on this PC once." : null, heldBackBy, string.Join(", ", pairs.Where(x => x.Paired || x.Mac == mac).Select(TitleOf)));
         string h = TwoHost || linkedHere ? OtherHost() : null; HostDevice hd;
         popup.PrimaryLabel = h != null && Connected && hosts.TryGetValue(h, out hd) && (hd.Name != "" || hd.Kind != "") ? "Send back to " + (hd.Name != "" ? hd.Name : hd.Kind) : bt == Bt.Off && !Connected ? "Turn on Bluetooth" : null;
-        popup.MicClear = MicPossible && link != null && link.Up; popup.MicNeedsFFmpeg = link != null && link.Up && MicModels.Contains(model) && Usbip != null && Decoder == null; popup.SetOptions(popUps, earPause, popup.MicClear ? clearMic : AirPodsMicOnCalls, squeezeMute, trayBattery, updates == 1, serviceUp);
+        popup.SetQuiet(quietSpeakers); popup.MicClear = MicPossible && link != null && link.Up; popup.MicNeedsFFmpeg = link != null && link.Up && MicModels.Contains(model) && Usbip != null && Decoder == null; popup.SetOptions(popUps, earPause, popup.MicClear ? clearMic : AirPodsMicOnCalls, squeezeMute, trayBattery, updates == 1, serviceUp);
         if (popup.DevicesShown) ShowDevices();
     }
 
