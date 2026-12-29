@@ -47,7 +47,7 @@ PodPC fixes that.
 - **Smart listening** adapts to the noise around you, and turns the sound down while you talk.
 - **Pauses at once** when you take an AirPod out, and resumes when you put it back.
 - **Quiet switching.** Nothing blasts out of the laptop speakers while the AirPods come or go.
-- **Clear calls** (Teams, Zoom, Meet, Discord...): use the AirPods' own microphone and keep full-quality sound. It needs [FFmpeg](https://jallkay.github.io/PodPC/airpods-zoom-teams-calls-windows.html); without it, your PC's microphone does the talking.
+- **Clear calls** (Teams, Zoom, Meet, Discord...): use the AirPods' own microphone and keep full-quality sound. [How to set it up](https://jallkay.github.io/PodPC/airpods-zoom-teams-calls-windows.html).
 - **Several pairs,** each with its own name, battery and settings. PodPC follows the one you're using.
 - **Shortcuts:** "Use on this PC" on the card, **Ctrl+Alt+A**, the tray menu and the command line.
 
@@ -232,7 +232,7 @@ It's designed to avoid the switch that sets it off. Windows can use AirPods for 
 microphone, and changes between them when an app opens the mic. PodPC keeps that call mode off.
 
 **To use the AirPods' microphone with full sound,** you need the proxy, AirPods Pro 2 or later, AirPods 4 or 5, or AirPods Max 2,
-and FFmpeg (`winget install Gyan.FFmpeg`). PodPC then adds a microphone called **AirPods via PodPC**. Choose it in your call app,
+and FFmpeg, which setup downloads if you keep that box ticked (free, about 115 MB). PodPC then adds a microphone called **AirPods via PodPC**. Choose it in your call app,
 with your AirPods' **Headphones** as the speaker. It's new, and tested so far with AirPods Pro 3 in Zoom.
 [Step by step](https://jallkay.github.io/PodPC/airpods-zoom-teams-calls-windows.html).
 
