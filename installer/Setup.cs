@@ -524,6 +524,7 @@ class SetupForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.White; Font = Body;
+        SuspendLayout();      // until every control is in: Windows Forms only scales the ones that are there when it does
         AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96f, 96f);
         ClientSize = new Size(560, 556);
         try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
@@ -534,7 +535,8 @@ class SetupForm : Form
         Add(new Label { Text = "AirPods that switch between your iPhone and this PC, like on a Mac.", ForeColor = Color.FromArgb(90, 90, 100), AutoSize = true, Location = new Point(x, y) });
         y += 44;
 
-        podsLabel.SetBounds(x, y, w, 22); Add(podsLabel); y += 26;
+        podsLabel.Font = pairLink.Font = status.Font = Body;      // a label that only inherits the window's font gets scaled twice
+        podsLabel.SetBounds(x, y, 410, 22); Add(podsLabel); y += 26;
         podsBox.SetBounds(x, y, 300, 26); podsBox.DropDownStyle = ComboBoxStyle.DropDownList; Add(podsBox);
         pairLink.SetBounds(x, y + 2, w, 22); pairLink.Text = "Open Bluetooth settings to pair them, then check again";
         pairLink.LinkClicked += delegate { try { Process.Start("ms-settings:bluetooth"); } catch { } };
@@ -566,6 +568,7 @@ class SetupForm : Form
         mic.CheckedChanged += delegate { UpdateNotes(); };
         proxy.CheckedChanged += delegate { UpdateNotes(); };
         Detect();
+        ResumeLayout(false); PerformLayout();
     }
 
     void Add(Control c) { Controls.Add(c); }
