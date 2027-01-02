@@ -477,7 +477,7 @@ public static class DriverSwap
 
     public static bool IsNative(BtAdapter a, string wantService)
     {
-        if (a == null || !a.Started || a.HasProblem) return false;
+        if (a == null || !a.Started || a.HasProblem || a.NeedRestart) return false;
         if (wantService == null) return !a.IsWinUsb && !a.HasNoDriver;
         return a.Service.Equals(wantService, StringComparison.OrdinalIgnoreCase);
     }
